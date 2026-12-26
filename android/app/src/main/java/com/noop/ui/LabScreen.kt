@@ -46,12 +46,11 @@ internal fun LabScreen(viewModel: AppViewModel) {
         subtitle = "Sport-science measures from your second-by-second heart rate.",
     ) {
         if (reports == null) {
-            NoopCard { Text("Analysing your sessions…", style = NoopType.body, color = Palette.textSecondary) }
+            NoopCard { Text("Loading", style = NoopType.body, color = Palette.textSecondary) }
         } else if (reports.isEmpty()) {
             NoopCard {
                 Text(
-                    "No sessions to analyse yet. The Lab needs workouts of 10 minutes or more with " +
-                        "heart rate recorded by the strap.",
+                    "No workouts yet",
                     style = NoopType.body,
                     color = Palette.textSecondary,
                 )
@@ -63,8 +62,7 @@ internal fun LabScreen(viewModel: AppViewModel) {
         HyroxPlannerCard(reports ?: emptyList())
         reports?.forEach { SessionLabCard(it) }
         Text(
-            "Estimates from an optical wrist sensor. Drift assumes a steady effort; critical speed " +
-                "assumes your fastest runs were hard efforts. Not medical advice.",
+            "Estimates from a wrist sensor.",
             style = NoopType.footnote,
             color = Palette.textTertiary,
         )
@@ -102,11 +100,6 @@ private fun VerdictsCard(reports: List<LabMetrics.SessionReport>) {
                 oldestFirst.mapNotNull { it.drift?.pct },
                 lowerIsBetter = true,
                 unit = "%",
-            )
-            Text(
-                "A verdict needs 8 sessions. It uses a rank test, so one odd day cannot fake progress.",
-                style = NoopType.footnote,
-                color = Palette.textTertiary,
             )
         }
     }

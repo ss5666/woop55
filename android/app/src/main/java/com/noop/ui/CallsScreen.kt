@@ -70,8 +70,7 @@ internal fun CallsScreen() {
         if (sessions.isEmpty()) {
             NoopCard {
                 Text(
-                    "No calls recorded yet. Keep NOOP connected to your strap; the next phone, " +
-                        "WhatsApp or video call of 20 seconds or more will appear here.",
+                    "No calls yet",
                     style = NoopType.body,
                     color = Palette.textSecondary,
                 )
@@ -80,9 +79,7 @@ internal fun CallsScreen() {
             sessions.forEach { CallCard(it) }
         }
         Text(
-            "NOOP reads only whether the phone is in a call. It never listens to audio or reads " +
-                "numbers or contacts. Steps come from the phone's motion, so a phone left on a desk " +
-                "during an earbud call counts none. Approximate, not medical advice.",
+            "Reads call state only. No audio, numbers or contacts.",
             style = NoopType.footnote,
             color = Palette.textTertiary,
         )
@@ -158,19 +155,19 @@ private fun CallSettingsCard() {
     NoopCard {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Overline("Settings")
-            ToggleLine("Track calls", "Record heart rate around every call.", enabled) {
+            ToggleLine("Track calls", "", enabled) {
                 enabled = it
                 CallPrefs.setEnabled(context, it)
             }
-            ToggleLine("Walk nudge", "Buzz the strap when you stay still on a call.", walkBuzz) {
+            ToggleLine("Walk nudge", "", walkBuzz) {
                 walkBuzz = it
                 CallPrefs.setWalkBuzz(context, it)
             }
-            MinutesLine("Nudge after standing still for", stillMin) {
+            MinutesLine("Nudge after still for", stillMin) {
                 stillMin = it
                 CallPrefs.setStillMinutes(context, it)
             }
-            MinutesLine("Repeat the nudge every", repeatMin) {
+            MinutesLine("Repeat every", repeatMin) {
                 repeatMin = it
                 CallPrefs.setRepeatMinutes(context, it)
             }
@@ -197,7 +194,7 @@ private fun ToggleLine(label: String, help: String, checked: Boolean, onChange: 
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(label, style = NoopType.body, color = Palette.textPrimary)
-            Text(help, style = NoopType.footnote, color = Palette.textTertiary)
+            if (help.isNotEmpty()) Text(help, style = NoopType.footnote, color = Palette.textTertiary)
         }
         Spacer(Modifier.width(16.dp))
         Switch(

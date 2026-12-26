@@ -141,7 +141,7 @@ internal fun TodayV2Screen(
                         value = sleepPct?.let { "${it.roundToInt()}%" },
                         fraction = sleepPct?.let { (it / 100.0).toFloat() },
                         color = Palette.restColor,
-                        maxSize = if (wide) 150.dp else 112.dp,
+                        maxSize = if (wide) 128.dp else 104.dp,
                         onClick = onOpenSleep,
                     )
                     ScoreRing(
@@ -149,7 +149,7 @@ internal fun TodayV2Screen(
                         value = recovery?.let { "${it.roundToInt()}%" },
                         fraction = recovery?.let { (it / 100.0).toFloat() },
                         color = recovery?.let { Palette.recoveryColor(it) } ?: Palette.chargeColor,
-                        maxSize = if (wide) 150.dp else 112.dp,
+                        maxSize = if (wide) 128.dp else 104.dp,
                         onClick = { onOpenMetric("recovery") },
                     )
                     ScoreRing(
@@ -157,17 +157,20 @@ internal fun TodayV2Screen(
                         value = strainShown?.let { String.format(Locale.US, "%.1f", it) },
                         fraction = strainShown?.let { (it / strainMax).toFloat() },
                         color = Palette.effortColor,
-                        maxSize = if (wide) 150.dp else 112.dp,
+                        maxSize = if (wide) 128.dp else 104.dp,
                         onClick = { onOpenMetric("strain") },
                     )
                 }
-                Text(
-                    dayRead(recovery),
-                    style = NoopType.body,
-                    color = Palette.textPrimary,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                val read = dayRead(recovery)
+                if (read != null) {
+                    Text(
+                        read,
+                        style = NoopType.body,
+                        color = Palette.textPrimary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         }
 
@@ -193,14 +196,9 @@ internal fun TodayV2Screen(
                         timestamps = hr.map { it.bucket },
                         formatValue = { "${it.roundToInt()} bpm" },
                     )
-                    Text(
-                        "Drag across the chart to read any moment of today.",
-                        style = NoopType.footnote,
-                        color = Palette.textTertiary,
-                    )
                 } else {
                     Text(
-                        "Today's heart rate appears here once the strap has synced.",
+                        "No heart rate yet",
                         style = NoopType.subhead,
                         color = Palette.textSecondary,
                     )
@@ -210,9 +208,9 @@ internal fun TodayV2Screen(
 
         // Shortcuts
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Metrics.gap)) {
-            ShortcutTile("STRESS", "0 to 3, through the day", Palette.stressColor, onOpenStress)
-            ShortcutTile("CALLS", "Heart rate on calls", Palette.accent, onOpenCalls)
-            if (wide) ShortcutTile("LAB", "Sport-science measures", Palette.effortColor, onOpenLab)
+            ShortcutTile("Stress", Palette.stressColor, onOpenStress)
+            ShortcutTile("Calls", Palette.accent, onOpenCalls)
+            ShortcutTile("Lab", Palette.effortColor, onOpenLab)
         }
 
         // Activities
@@ -242,7 +240,7 @@ internal fun TodayV2Screen(
                 }
                 if ((sleepMin == null || sleepMin <= 0) && todaysWorkouts.isEmpty()) {
                     Text(
-                        "Nothing recorded yet today. Sleep and workouts appear here.",
+                        "No activity yet",
                         style = NoopType.subhead,
                         color = Palette.textSecondary,
                     )
@@ -305,7 +303,7 @@ private fun RowScope.ScoreRing(
             contentAlignment = Alignment.Center,
         ) {
             Canvas(Modifier.fillMaxSize()) {
-                val stroke = size.minDimension * 0.095f
+                val stroke = size.minDimension * 0.085f
                 val inset = stroke / 2f
                 val arcSize = Size(size.width - stroke, size.height - stroke)
                 drawArc(
@@ -323,7 +321,7 @@ private fun RowScope.ScoreRing(
             }
             Text(
                 value ?: "–",
-                style = NoopType.number(if (maxSize >= 140.dp) 34f else 26f, androidx.compose.ui.text.font.FontWeight.Bold),
+                style = NoopType.number(if (maxSize >= 120.dp) 32f else 26f, androidx.compose.ui.text.font.FontWeight.Bold),
                 color = if (value == null) Palette.textTertiary else Palette.textPrimary,
             )
         }
@@ -359,15 +357,21 @@ private fun StrapPill(connected: Boolean, batteryPct: Double?, onClick: () -> Un
 }
 
 @Composable
-private fun RowScope.ShortcutTile(label: String, note: String, tint: Color, onClick: () -> Unit) {
-    NoopCard(modifier = Modifier.weight(1f).clip(RoundedCornerShape(Metrics.cardRadius)).clickable(onClick = onClick)) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.size(8.dp).clip(RoundedCornerShape(Metrics.cornerPill)).background(tint))
-                Text(label, style = NoopType.overline, color = Palette.textSecondary)
-            }
-            Text(note, style = NoopType.subhead, color = Palette.textPrimary)
-        }
+private fun RowScope.ShortcutTile(label: String, tint: Color, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .weight(1f)
+            .clip(RoundedCornerShape(Metrics.cornerPill))
+            .background(Palette.surfaceRaised)
+            .clickable(onClick = onClick)
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(Modifier.size(8.dp).clip(RoundedCornerShape(Metrics.cornerPill)).background(tint))
+        Text(label, style = NoopType.headline, color = Palette.textPrimary, modifier = Modifier.weight(1f))
+        Text("›", style = NoopType.headline, color = Palette.textTertiary)
     }
 }
 
@@ -417,11 +421,11 @@ private fun RowScope.KeyNumberTile(tile: KeyTile, onOpenMetric: (String) -> Unit
 }
 
 /** A one-line read of the day from the recovery score (conventional thirds). */
-private fun dayRead(recovery: Double?): String = when {
-    recovery == null -> "Scores appear after your first night with the strap connected."
-    recovery >= 67.0 -> "Well recovered. A hard session fits today."
-    recovery >= 34.0 -> "Moderately recovered. Keep the effort steady."
-    else -> "Low recovery. Go easy and protect tonight's sleep."
+private fun dayRead(recovery: Double?): String? = when {
+    recovery == null -> null
+    recovery >= 67.0 -> "Recovered. Good day to push."
+    recovery >= 34.0 -> "Moderate. Keep it steady."
+    else -> "Low. Take it easy."
 }
 
 private fun startOfTodaySec(): Long {

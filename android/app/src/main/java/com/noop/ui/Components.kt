@@ -1337,7 +1337,7 @@ fun ScreenScaffold(
                             Text(title, style = NoopType.title1, color = Palette.textPrimary)
                         }
                         if (subtitle != null) {
-                            Text(subtitle, style = NoopType.subhead, color = Palette.textSecondary)
+                            Unit // screen taglines are not drawn: they added words, not information
                         }
                     }
                     if (trailing != null) trailing()
@@ -1450,7 +1450,7 @@ fun LazyScreenScaffold(
                             Text(title, style = NoopType.title1, color = Palette.textPrimary)
                         }
                         if (subtitle != null) {
-                            Text(subtitle, style = NoopType.subhead, color = Palette.textSecondary)
+                            Unit // screen taglines are not drawn: they added words, not information
                         }
                     }
                     if (trailing != null) trailing()

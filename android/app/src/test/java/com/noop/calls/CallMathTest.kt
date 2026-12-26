@@ -48,6 +48,14 @@ class CallMathTest {
     }
 
     @Test
+    fun settledLevelComesFromTheTailAndNeedsEnoughReadings() {
+        val post = List(120) { 95 } + List(60) { 71 }
+        assertEquals(71, CallMath.settledAfter(post))
+        assertNull(CallMath.settledAfter(List(90) { 71 })) // window too short
+        assertNull(CallMath.settledAfter(List(120) { 95 } + List(60) { 0 })) // no readings in the tail
+    }
+
+    @Test
     fun csvRoundTrips() {
         val v = listOf(0, 72, 95)
         assertEquals(v, CallMath.fromCsv(CallMath.toCsv(v)))

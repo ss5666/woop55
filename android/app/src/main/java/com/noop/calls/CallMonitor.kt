@@ -74,7 +74,9 @@ internal object CallMonitor {
     private const val BASELINE_WINDOW_MS = 5 * 60_000L
     private const val BASELINE_SKIP_MS = 20_000L
     private const val MIN_CALL_SAMPLES = 20
-    private const val POST_MAX_SEC = 600
+    private const val POST_MAX_SEC = 240
+    /** A heart rate older than this is the value left behind when the stream stopped, not a reading. */
+    private const val HR_FRESH_MS = 10_000L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val lock = Any()
@@ -143,8 +145,13 @@ internal object CallMonitor {
 
     /** Latest strap heart rate, or null when nothing is streaming. Never creates the BLE client. */
     private fun currentHr(app: NoopApplication): Int? {
-        val s = app.bleIfStarted?.state?.value ?: return null
+        val ble = app.bleIfStarted ?: return null
+        val s = ble.state.value
         if (!s.connected && !s.streamingLiveHR) return null
+        // The strap only streams live HR while something asks for it. Outside that, `heartRate` keeps
+        // its last value indefinitely, so freshness is checked against the client's own HR clock.
+        val fresh = s.streamingLiveHR || System.currentTimeMillis() - ble.lastLiveHrAtMillis <= HR_FRESH_MS
+        if (!fresh) return null
         return s.heartRate?.takeIf { it in 30..230 }
     }
 
@@ -183,7 +190,9 @@ internal object CallMonitor {
 
     private suspend fun recordCall(app: NoopApplication, audio: AudioManager, firstKind: String) {
         val startMs = System.currentTimeMillis()
-        val (baselineHr, baselineRmssd) = synchronized(lock) {
+        // Ask the strap for live heart rate for the length of the call (released in `finally`).
+        app.bleIfStarted?.setCallWantsRealtime(true)
+        val (preBaselineHr, baselineRmssd) = synchronized(lock) {
             val from = startMs - BASELINE_WINDOW_MS
             val to = startMs - BASELINE_SKIP_MS
             callRr = ArrayList()
@@ -245,7 +254,7 @@ internal object CallMonitor {
                     lastNudgeAt = now
                     buzzes++
                 }
-                _live.value = LiveCall(startMs, kind, baselineHr, bpm, steps.totalSteps, isWalking, buzzes)
+                _live.value = LiveCall(startMs, kind, preBaselineHr, bpm, steps.totalSteps, isWalking, buzzes)
                 delay(1_000L)
             }
             endMs = System.currentTimeMillis() - 3_000L
@@ -257,18 +266,18 @@ internal object CallMonitor {
                 return
             }
 
-            // --- After the call: watch how long the heart takes to settle (needs a baseline). ---
-            if (baselineHr != null) {
-                for (i in 0 until POST_MAX_SEC) {
-                    if (kindFor(audio.mode) != null) break // a new call started
-                    post.add(currentHr(app) ?: 0)
-                    if (CallMath.recoverySeconds(post, baselineHr) != null) break
-                    delay(1_000L)
-                }
+            // --- After the call: watch the heart settle. With a pre-call baseline this can stop as
+            // soon as it is back there; without one the full window is needed to find the settled level.
+            for (i in 0 until POST_MAX_SEC) {
+                if (kindFor(audio.mode) != null) break // a new call started
+                post.add(currentHr(app) ?: 0)
+                if (preBaselineHr != null && CallMath.recoverySeconds(post, preBaselineHr) != null) break
+                delay(1_000L)
             }
         } finally {
             motion.stop()
             _live.value = null
+            app.bleIfStarted?.setCallWantsRealtime(false)
         }
 
         val rrDuringCall: List<Int> = synchronized(lock) {
@@ -280,6 +289,15 @@ internal object CallMonitor {
         // Walking right after hanging up keeps the heart rate up for a reason that is not the call,
         // so a "recovery time" there would be misleading. Report none rather than a wrong one.
         val walkedAfter = steps.totalSteps - stepsAtEnd > 30
+        // Baseline: the minutes before the call when live HR was already streaming; otherwise the
+        // settled level after it. Neither is available after a walk-off, and then none is reported.
+        val afterBaselineHr = if (preBaselineHr == null && !walkedAfter) CallMath.settledAfter(post) else null
+        val baselineHr = preBaselineHr ?: afterBaselineHr
+        val baselineSource = when {
+            preBaselineHr != null -> "before"
+            afterBaselineHr != null -> "after"
+            else -> null
+        }
         val recovery = if (baselineHr == null || walkedAfter) null else CallMath.recoverySeconds(post, baselineHr)
 
         val stillHr = hr.filterIndexed { i, _ -> walking.getOrElse(i) { 0 } == 0 }
@@ -288,6 +306,7 @@ internal object CallMonitor {
             endMs = endMs,
             kind = kind,
             baselineHr = baselineHr,
+            baselineSource = baselineSource,
             baselineRmssd = baselineRmssd,
             avgHr = CallMath.mean(hr),
             avgHrStill = CallMath.mean(stillHr),

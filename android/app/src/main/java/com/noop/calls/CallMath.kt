@@ -66,6 +66,18 @@ internal object CallMath {
         return null
     }
 
+    /**
+     * The settled heart rate after a call: the median of the last [tailSec] one-second samples, given
+     * at least [minSamples] real readings in that tail. Used as the reference when nothing was
+     * streaming before the call. Null when the tail is too thin to trust.
+     */
+    fun settledAfter(post: List<Int>, tailSec: Int = 60, minSamples: Int = 40): Int? {
+        if (post.size < tailSec * 2) return null
+        val tail = post.takeLast(tailSec).filter { it in 30..230 }
+        if (tail.size < minSamples) return null
+        return median(tail)
+    }
+
     /** Whether the wearer should be nudged to walk now. Pure so the cadence is testable. */
     fun shouldNudge(
         stillRunSec: Int,

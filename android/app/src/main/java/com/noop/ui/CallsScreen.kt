@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.noop.NoopApplication
 import com.noop.calls.CallMonitor
 import com.noop.calls.CallPrefs
 import com.noop.calls.CallSession
@@ -177,6 +178,14 @@ private fun CallSettingsCard() {
                 CallPrefs.setRepeatMinutes(context, it)
             }
             Text(
+                "Test strap buzz",
+                style = NoopType.subhead,
+                color = Palette.accent,
+                modifier = Modifier
+                    .clickable { (context.applicationContext as? NoopApplication)?.bleIfStarted?.buzzStrapOnce() }
+                    .padding(vertical = 4.dp),
+            )
+            Text(
                 "Clear call history",
                 style = NoopType.subhead,
                 color = Palette.accent,
@@ -246,8 +255,16 @@ private fun CallCard(s: CallSession) {
             Text(whenText, style = NoopType.caption, color = Palette.textTertiary)
             CallSparkline(s, Modifier.fillMaxWidth().height(56.dp))
             val rise = s.riseBpm
+            val readings = s.hr.count { it > 0 }
+            if (readings < s.hr.size / 5) {
+                Text(
+                    "Little or no heart rate was received from the strap during this call.",
+                    style = NoopType.subhead,
+                    color = Palette.textTertiary,
+                )
+            }
             val line1 = buildString {
-                append("Before ")
+                append(if (s.baselineSource == "after") "Settled after " else "Before ")
                 append(s.baselineHr?.toString() ?: "–")
                 append(" · on call ")
                 append(s.avgHrStill?.toString() ?: s.avgHr?.toString() ?: "–")

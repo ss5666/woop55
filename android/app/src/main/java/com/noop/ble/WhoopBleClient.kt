@@ -3660,6 +3660,11 @@ class WhoopBleClient(
     /** True while a Live/Health screen is on-screen and wants the realtime HR stream (ref-counted in
      *  [com.noop.ui.AppViewModel]). One of the two inputs to [wantsRealtime]. */
     @Volatile private var screenWantsRealtime = false
+    /** The two sources folded into [screenWantsRealtime]: a visible Live/Health screen, and a phone call
+     *  being tracked by [com.noop.calls.CallMonitor]. Kept separate so one ending cannot switch the
+     *  stream off under the other; every existing reader keeps reading the single folded flag. */
+    @Volatile private var uiWantsRealtime = false
+    @Volatile private var callWantsRealtime = false
     /** True while the "Continuous HRV capture" preference wants the realtime stream held open even with
      *  no Live screen visible, so the strap banks dense beat-to-beat R-R 24/7 (better overnight
      *  HRV/recovery/sleep). The second input to [wantsRealtime]. Default off; set by
@@ -9572,7 +9577,8 @@ class WhoopBleClient(
      * `BLEManager.startRealtime`.
      */
     fun startRealtime() {
-        screenWantsRealtime = true
+        uiWantsRealtime = true
+        screenWantsRealtime = uiWantsRealtime || callWantsRealtime
         reconcileRealtime()
     }
 
@@ -9580,9 +9586,23 @@ class WhoopBleClient(
      *  if the continuous-capture preference ([keepStreamForData]) still wants it. Port of
      *  `BLEManager.stopRealtime`. */
     fun stopRealtime() {
-        screenWantsRealtime = false
+        uiWantsRealtime = false
+        screenWantsRealtime = uiWantsRealtime || callWantsRealtime
         reconcileRealtime()
     }
+
+    /** Call tracking wants the realtime HR stream for the length of a phone call (and the few minutes
+     *  after it, to see the heart settle). Same reversible toggle the Live screen uses, through the same
+     *  reconciler; released as soon as the call window closes so it costs no battery in between. */
+    fun setCallWantsRealtime(want: Boolean) {
+        callWantsRealtime = want
+        screenWantsRealtime = uiWantsRealtime || callWantsRealtime
+        reconcileRealtime()
+    }
+
+    /** Wall-clock time of the last live HR sample (0 = none yet). Lets a reader tell a fresh reading
+     *  from the last value left in [state] after the stream stopped. */
+    val lastLiveHrAtMillis: Long get() = lastLiveHrAtMs
 
     /** The "Continuous HRV capture" preference flipped: hold the realtime stream open with no Live screen
      *  visible (true) or release it (false), then reconcile. Wired from [com.noop.ui.AppViewModel] and

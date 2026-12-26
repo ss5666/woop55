@@ -57,6 +57,7 @@ import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.BatteryStd
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Spa
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.Tune
@@ -155,6 +156,8 @@ internal enum class Destination(
     // Call tracking: heart rate before / during / after every phone or internet call, plus the
     // walk-on-calls strap buzz. Android-only for now.
     Calls("calls", R.string.nav_calls, Icons.Filled.Call),
+    // Sport-science measures (drift, recovery fade, kinetics, critical speed, Hyrox planner).
+    Lab("lab", R.string.nav_lab, Icons.Filled.Speed),
 
     // Group: Activity
     Workouts("workouts", R.string.nav_workouts, Icons.Filled.FitnessCenter),
@@ -251,7 +254,7 @@ internal val drawerGroups: List<DrawerGroup> = listOf(
     DrawerGroup("Body", R.string.more_group_body, listOf(
         Destination.Live, Destination.Workouts, Destination.Health, Destination.VitalSigns,
         Destination.LabBook, Destination.Stress, Destination.Breathe, Destination.Intervals,
-        Destination.Rhythm, Destination.Calls,
+        Destination.Rhythm, Destination.Calls, Destination.Lab,
     ), defaultExpanded = true),
     DrawerGroup("Data", R.string.more_group_data, listOf(
         Destination.FusedRecord, Destination.AppleHealth, Destination.DataSources,
@@ -740,6 +743,7 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
                 composable(Destination.Explore.route) { TrendsExploreScreen(viewModel) }
                 composable(Destination.Automations.route) { AutomationsScreen(viewModel) }
                 composable(Destination.Calls.route) { CallsScreen() }
+                composable(Destination.Lab.route) { LabScreen(viewModel) }
                 composable(Destination.SmartAlarm.route) { SmartAlarmScreen(viewModel) }
                 composable(Destination.Workouts.route) { WorkoutsScreen(viewModel) }
                 composable(Destination.Intelligence.route) { IntelligenceScreen(viewModel) }

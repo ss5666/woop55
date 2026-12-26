@@ -2060,6 +2060,39 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }.onFailure { if (it is kotlin.coroutines.cancellation.CancellationException) throw it }
         IntelligenceEngine.stepsHasMotionSink = null
     }
+    /**
+     * Lab screen input: the recent workouts, each analysed from its per-second heart rate (plus five
+     * minutes after, so the closing recovery is visible). Read-only; runs off the main thread.
+     */
+    internal suspend fun labReports(maxSessions: Int = 40): List<com.noop.analytics.lab.LabMetrics.SessionReport> =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val now = System.currentTimeMillis() / 1000
+            val from = now - 180L * 86_400L
+            val rows = runCatching { repository.workoutsUnion(deviceId, from, now) }
+                .getOrDefault(emptyList())
+                .filter { (it.endTs - it.startTs) in 600L..(4L * 3600L) }
+                .sortedByDescending { it.startTs }
+                .take(maxSessions)
+            val resting = _today.value?.restingHr?.toDouble() ?: StrainScorer.defaultRestingHR
+            val maxHr = profileStore.hrMax.toDouble()
+            rows.mapNotNull { row ->
+                val ids = WhoopRepository.workoutHrDeviceIds(row.source, row.deviceId, deviceId)
+                val hr = runCatching { repository.hrSamplesFor(ids, row.startTs, row.endTs + 300L) }
+                    .getOrDefault(emptyList())
+                if (hr.size < 300) return@mapNotNull null
+                com.noop.analytics.lab.LabMetrics.analyze(
+                    ts = hr.map { it.ts },
+                    bpm = hr.map { it.bpm },
+                    startTs = row.startTs,
+                    endTs = row.endTs,
+                    sport = row.sport,
+                    distanceM = row.distanceM,
+                    restingHr = resting,
+                    maxHr = maxHr,
+                )
+            }
+        }
+
     fun loadWorkouts() {
         viewModelScope.launch {
             val now = System.currentTimeMillis() / 1000

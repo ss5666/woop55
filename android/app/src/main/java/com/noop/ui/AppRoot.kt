@@ -589,6 +589,11 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
     // keeps the bottom bar exactly as before. Re-evaluated on every fold / unfold, because that is a
     // configuration change and this value is read in composition.
     val wideWindow = FoldLayout.useSideRail(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp)
+    // Demo flavour only: open the screen an automated screenshot run asked for.
+    LaunchedEffect(ScreenshotHook.route) {
+        val wanted = ScreenshotHook.route
+        if (wanted != null && wanted != Destination.Today.route) nav.navigate(wanted)
+    }
     // With the rail showing, no bottom bar is drawn, so screens must stop reserving room for one.
     LaunchedEffect(wideWindow) {
         if (wideWindow) BottomBarStyleStore.barHeight = 0.dp

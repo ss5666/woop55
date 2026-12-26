@@ -11,6 +11,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +22,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -45,6 +48,7 @@ import androidx.compose.material.icons.filled.Hexagon
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.MonitorHeart
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Psychology
@@ -148,6 +152,9 @@ internal enum class Destination(
     Sleep("sleep", R.string.nav_sleep, Icons.Filled.Bedtime),
     Breathe("breathe", R.string.nav_breathe, Icons.Filled.Air),
     Stress("stress", R.string.nav_stress, Icons.Filled.Spa),
+    // Call tracking: heart rate before / during / after every phone or internet call, plus the
+    // walk-on-calls strap buzz. Android-only for now.
+    Calls("calls", R.string.nav_calls, Icons.Filled.Call),
 
     // Group: Activity
     Workouts("workouts", R.string.nav_workouts, Icons.Filled.FitnessCenter),
@@ -244,7 +251,7 @@ internal val drawerGroups: List<DrawerGroup> = listOf(
     DrawerGroup("Body", R.string.more_group_body, listOf(
         Destination.Live, Destination.Workouts, Destination.Health, Destination.VitalSigns,
         Destination.LabBook, Destination.Stress, Destination.Breathe, Destination.Intervals,
-        Destination.Rhythm,
+        Destination.Rhythm, Destination.Calls,
     ), defaultExpanded = true),
     DrawerGroup("Data", R.string.more_group_data, listOf(
         Destination.FusedRecord, Destination.AppleHealth, Destination.DataSources,
@@ -570,7 +577,26 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
             }
         }
     }
-    Box(Modifier.fillMaxSize().nestedScroll(autoHideScroll)) {
+    // FOLD / LARGE SCREEN: on a wide window (an unfolded Fold's inner display, a tablet) the bottom
+    // capsule becomes a side rail, so the tabs sit under the thumb at the edge instead of stretched
+    // along the bottom, and the content gets the full height. The cover screen is a narrow window and
+    // keeps the bottom bar exactly as before. Re-evaluated on every fold / unfold, because that is a
+    // configuration change and this value is read in composition.
+    val wideWindow = FoldLayout.useSideRail(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp)
+    // With the rail showing, no bottom bar is drawn, so screens must stop reserving room for one.
+    LaunchedEffect(wideWindow) {
+        if (wideWindow) BottomBarStyleStore.barHeight = 0.dp
+    }
+    Row(Modifier.fillMaxSize().background(Palette.surfaceBase)) {
+    if (wideWindow) {
+        GlassSideRail(
+            current = current,
+            onTabSelected = { dest ->
+                if (dest.route != currentRoute) nav.navigateTopLevel(dest.route)
+            },
+        )
+    }
+    Box(Modifier.weight(1f).fillMaxHeight().nestedScroll(autoHideScroll)) {
         Scaffold(
             containerColor = Palette.surfaceBase,
             bottomBar = {
@@ -581,7 +607,7 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
                 // destination is lost without the drawer.
                 // DEFAULT path: the shipped reserved slot, unchanged. Empty only when the overlay is
                 // on, where the bar is drawn below as a sibling and the slot must reserve nothing.
-                if (!BottomBarStyleStore.overlay) {
+                if (!BottomBarStyleStore.overlay && !wideWindow) {
                     GlassBottomBar(
                         current = current,
                         onTabSelected = { dest ->
@@ -713,6 +739,7 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
                 }
                 composable(Destination.Explore.route) { TrendsExploreScreen(viewModel) }
                 composable(Destination.Automations.route) { AutomationsScreen(viewModel) }
+                composable(Destination.Calls.route) { CallsScreen() }
                 composable(Destination.SmartAlarm.route) { SmartAlarmScreen(viewModel) }
                 composable(Destination.Workouts.route) { WorkoutsScreen(viewModel) }
                 composable(Destination.Intelligence.route) { IntelligenceScreen(viewModel) }
@@ -938,7 +965,7 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
         // TalkBack could focus a bar nobody can see and a tap could land on a control that is not there.
         // Dropping it at the end of the animation removes both. Safe precisely because it is an overlay —
         // it reserves no space, so composing or not composing it never reflows content.
-        if (BottomBarStyleStore.overlay && barPresent) GlassBottomBar(
+        if (BottomBarStyleStore.overlay && barPresent && !wideWindow) GlassBottomBar(
             current = current,
             onTabSelected = { dest ->
                 if (dest.route != currentRoute) nav.navigateTopLevel(dest.route)
@@ -958,6 +985,7 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
                 },
         )
     }
+    } // Row (side rail + content)
 }
 
 // MARK: - More page
@@ -1134,6 +1162,54 @@ internal val barTrailingTabs = listOf(
  */
 internal fun barTrailingTabsFor(coachEnabled: Boolean): List<BarTab> =
     if (coachEnabled) barTrailingTabs else barTrailingTabs.filterNot { it.dest == Destination.Coach }
+
+/** Window-size rules for foldables and tablets. Pure, so the breakpoint is unit-testable. */
+internal object FoldLayout {
+    /** Material's "medium" width breakpoint: an unfolded Fold's inner display is ~700dp wide, its
+     *  cover display ~370-410dp. */
+    const val RAIL_MIN_WIDTH_DP = 600
+    const val RAIL_WIDTH_DP = 84
+
+    fun useSideRail(windowWidthDp: Int): Boolean = windowWidthDp >= RAIL_MIN_WIDTH_DP
+}
+
+/** The bottom bar's tabs, stood on end down the leading edge for wide windows. Same tabs, same
+ *  order, same "More stays lit for anything reached through More" rule as [GlassBottomBar]. */
+@Composable
+private fun GlassSideRail(
+    current: Destination,
+    onTabSelected: (Destination) -> Unit,
+) {
+    val tabs = barLeadingTabs + barTrailingTabsFor(BottomBarStyleStore.coachEnabled)
+    Column(
+        modifier = Modifier
+            .fillMaxHeight()
+            .width(FoldLayout.RAIL_WIDTH_DP.dp)
+            .background(Palette.surfaceRaised.copy(alpha = 0.55f))
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 6.dp, vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterVertically),
+    ) {
+        tabs.forEach { tab ->
+            BarSlot(
+                icon = tab.icon,
+                label = stringResource(tab.labelRes),
+                active = current == tab.dest,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { onTabSelected(tab.dest) },
+            )
+        }
+        BarSlot(
+            icon = Icons.Filled.MoreHoriz,
+            label = stringResource(R.string.nav_more),
+            active = tabs.none { it.dest == current },
+            modifier = Modifier.fillMaxWidth(),
+            onClick = { onTabSelected(Destination.More) },
+        )
+    }
+}
 
 @Composable
 private fun GlassBottomBar(

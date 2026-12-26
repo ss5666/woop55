@@ -59,6 +59,9 @@ class NoopApplication : Application() {
         // case it exists for is a strap that stopped talking. Scheduled here rather than beside a widget
         // so it does not inherit that widget's lifecycle. KEEP, so this is a no-op once scheduled.
         com.noop.notif.StaleBatteryWorker.ensureScheduled(this)
+        // Call tracking: a passive watcher of the phone's audio mode. It reads the BLE client's
+        // state only once the app has created it, so starting it here costs nothing at launch.
+        com.noop.calls.CallMonitor.start(this)
     }
 
     /** Process-wide Room-backed store. One instance shared by the UI and the background service. */
@@ -125,7 +128,7 @@ class NoopApplication : Application() {
     }
 
     /** Process-wide BLE client. Owns the GATT connection and outlives any single Activity/ViewModel. */
-    val ble: WhoopBleClient by lazy {
+    private val bleLazy: Lazy<WhoopBleClient> = lazy {
         val startupId = whoopStartupDeviceId()
         WhoopBleClient(
             applicationContext,
@@ -143,6 +146,14 @@ class NoopApplication : Application() {
             debugLogcat = NoopPrefs.debugLogging(applicationContext)
         }
     }
+
+    /** Process-wide BLE client. Owns the GATT connection and outlives any single Activity/ViewModel. */
+    val ble: WhoopBleClient by bleLazy
+
+    /** The BLE client only if something has already created it. Lets passive observers (call
+     *  tracking) read live state without ever being the thing that spins the radio up. */
+    val bleIfStarted: WhoopBleClient?
+        get() = if (bleLazy.isInitialized()) bleLazy.value else null
 
     /**
      * Multi-source coordinator (Phase 1B): runs exactly one device's live BLE at a time, driven by the

@@ -1,0 +1,445 @@
+package com.noop.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.noop.data.HrBucket
+import com.noop.data.WorkoutRow
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+
+// MARK: - Today (redesigned)
+//
+// One calm screen in a fixed order: three score rings, a one-line read of the day, the day's heart
+// rate (drag to scrub), today's activities, then a few key numbers. Everything the previous dashboard
+// offered is still one tap away through "Full dashboard" at the bottom and the More tab.
+//
+// It only READS what the app already computes (the day's metric row, the sleep score series, heart
+// rate buckets, workouts, live strap state). No scoring happens here.
+
+@Composable
+internal fun TodayV2Screen(
+    viewModel: AppViewModel,
+    onOpenSleep: () -> Unit,
+    onOpenStress: () -> Unit,
+    onOpenCalls: () -> Unit,
+    onOpenLab: () -> Unit,
+    onOpenMetric: (String) -> Unit,
+    onOpenWorkouts: () -> Unit,
+    onOpenDevices: () -> Unit,
+    onOpenClassic: () -> Unit,
+) {
+    val context = LocalContext.current
+    val today by viewModel.today.collectAsStateWithLifecycle()
+    val live by viewModel.live.collectAsStateWithLifecycle()
+    val workouts by viewModel.workouts.collectAsStateWithLifecycle()
+    val wide = LocalConfiguration.current.screenWidthDp >= 600
+    val scale = remember { UnitPrefs.effortScale(context) }
+
+    LaunchedEffect(Unit) { viewModel.loadWorkouts() }
+
+    val dayStart = remember { startOfTodaySec() }
+
+    // Today's heart rate, refreshed once a minute while the screen is open.
+    val hr by produceState(initialValue = emptyList<HrBucket>(), dayStart) {
+        while (true) {
+            val now = System.currentTimeMillis() / 1000L
+            value = try {
+                viewModel.workoutHrBuckets(dayStart, now)
+            } catch (c: kotlinx.coroutines.CancellationException) {
+                throw c
+            } catch (_: Throwable) {
+                emptyList()
+            }
+            delay(60_000L)
+        }
+    }
+
+    // The sleep score for today's row (the same series the previous dashboard read).
+    val dayKey = today?.day
+    val sleepScore by produceState<Double?>(initialValue = null, dayKey) {
+        value = if (dayKey == null) null else try {
+            viewModel.repo.resolvedSeries(
+                "sleep_performance", "my-whoop", "0000-00-00", "9999-99-99",
+                strapDeviceId = viewModel.activeStrapId,
+            ).values.firstOrNull { it.first == dayKey }?.second
+        } catch (c: kotlinx.coroutines.CancellationException) {
+            throw c
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    val recovery = today?.recovery
+    val strainStored = today?.strain
+    val strainShown = strainStored?.let { UnitFormatter.effortValue(it, scale) }
+    val strainMax = if (scale == EffortScale.WHOOP) 21.0 else 100.0
+    val sleepPct = sleepScore ?: today?.efficiency
+
+    ScreenScaffold(title = null, topPadding = 20.dp) {
+        // Header
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Today", style = NoopType.title1, color = Palette.textPrimary)
+                Text(
+                    remember { SimpleDateFormat("EEEE d MMMM", Locale.getDefault()).format(Date()) },
+                    style = NoopType.subhead,
+                    color = Palette.textSecondary,
+                )
+            }
+            StrapPill(connected = live.connected, batteryPct = live.batteryPct, onClick = onOpenDevices)
+        }
+
+        // Scores
+        NoopCard(padding = 20.dp) {
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ScoreRing(
+                        label = "SLEEP",
+                        value = sleepPct?.let { "${it.roundToInt()}%" },
+                        fraction = sleepPct?.let { (it / 100.0).toFloat() },
+                        color = Palette.restColor,
+                        maxSize = if (wide) 150.dp else 112.dp,
+                        onClick = onOpenSleep,
+                    )
+                    ScoreRing(
+                        label = "RECOVERY",
+                        value = recovery?.let { "${it.roundToInt()}%" },
+                        fraction = recovery?.let { (it / 100.0).toFloat() },
+                        color = recovery?.let { Palette.recoveryColor(it) } ?: Palette.chargeColor,
+                        maxSize = if (wide) 150.dp else 112.dp,
+                        onClick = { onOpenMetric("recovery") },
+                    )
+                    ScoreRing(
+                        label = "STRAIN",
+                        value = strainShown?.let { String.format(Locale.US, "%.1f", it) },
+                        fraction = strainShown?.let { (it / strainMax).toFloat() },
+                        color = Palette.effortColor,
+                        maxSize = if (wide) 150.dp else 112.dp,
+                        onClick = { onOpenMetric("strain") },
+                    )
+                }
+                Text(
+                    dayRead(recovery),
+                    style = NoopType.body,
+                    color = Palette.textPrimary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+
+        // Heart rate
+        NoopCard {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                    Overline("Heart rate", modifier = Modifier.weight(1f))
+                    val now = live.heartRate
+                    if (now != null && live.connected) {
+                        Text("$now", style = NoopType.number(26f, androidx.compose.ui.text.font.FontWeight.Bold), color = Palette.textPrimary)
+                        Spacer(Modifier.width(6.dp))
+                        Text("bpm", style = NoopType.caption, color = Palette.textSecondary)
+                    }
+                }
+                if (hr.size >= 2) {
+                    LineChart(
+                        values = hr.map { it.avgBpm },
+                        modifier = Modifier.fillMaxWidth().height(if (wide) 170.dp else 130.dp),
+                        color = Palette.accent,
+                        fill = true,
+                        selectionEnabled = true,
+                        timestamps = hr.map { it.bucket },
+                        formatValue = { "${it.roundToInt()} bpm" },
+                    )
+                    Text(
+                        "Drag across the chart to read any moment of today.",
+                        style = NoopType.footnote,
+                        color = Palette.textTertiary,
+                    )
+                } else {
+                    Text(
+                        "Today's heart rate appears here once the strap has synced.",
+                        style = NoopType.subhead,
+                        color = Palette.textSecondary,
+                    )
+                }
+            }
+        }
+
+        // Shortcuts
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Metrics.gap)) {
+            ShortcutTile("STRESS", "0 to 3, through the day", Palette.stressColor, onOpenStress)
+            ShortcutTile("CALLS", "Heart rate on calls", Palette.accent, onOpenCalls)
+            if (wide) ShortcutTile("LAB", "Sport-science measures", Palette.effortColor, onOpenLab)
+        }
+
+        // Activities
+        val todaysWorkouts = workouts.filter { it.startTs >= dayStart }.sortedBy { it.startTs }
+        NoopCard {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Overline("Today's activities")
+                val sleepMin = today?.totalSleepMin
+                if (sleepMin != null && sleepMin > 0) {
+                    ActivityRow(
+                        badge = durationText((sleepMin * 60).toInt()),
+                        badgeColor = Palette.restColor,
+                        title = "Sleep",
+                        trailing = today?.efficiency?.let { "${it.roundToInt()}% efficient" } ?: "",
+                        onClick = onOpenSleep,
+                    )
+                }
+                todaysWorkouts.forEach { w ->
+                    ActivityRow(
+                        badge = w.strain?.let { String.format(Locale.US, "%.1f", UnitFormatter.effortValue(it, scale)) }
+                            ?: durationText((w.endTs - w.startTs).toInt()),
+                        badgeColor = Palette.effortColor,
+                        title = w.sport.ifBlank { "Workout" },
+                        trailing = clockRange(w),
+                        onClick = onOpenWorkouts,
+                    )
+                }
+                if ((sleepMin == null || sleepMin <= 0) && todaysWorkouts.isEmpty()) {
+                    Text(
+                        "Nothing recorded yet today. Sleep and workouts appear here.",
+                        style = NoopType.subhead,
+                        color = Palette.textSecondary,
+                    )
+                }
+            }
+        }
+
+        // Key numbers
+        val tiles = listOf(
+            KeyTile("HRV", today?.avgHrv?.let { "${it.roundToInt()} ms" }, "hrv"),
+            KeyTile("RESTING HR", today?.restingHr?.let { "$it bpm" }, "rhr"),
+            KeyTile("STEPS", today?.steps?.let { String.format(Locale.getDefault(), "%,d", it) }, "steps_est"),
+            KeyTile("BREATHING", today?.respRateBpm?.let { String.format(Locale.US, "%.1f /min", it) }, "resp"),
+        )
+        tiles.chunked(if (wide) 4 else 2).forEach { rowTiles ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Metrics.gap)) {
+                rowTiles.forEach { t -> KeyNumberTile(t, onOpenMetric) }
+            }
+        }
+
+        Text(
+            "Full dashboard",
+            style = NoopType.subhead,
+            color = Palette.accent,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(Metrics.cornerSm))
+                .clickable(onClick = onOpenClassic)
+                .padding(vertical = 14.dp),
+        )
+    }
+}
+
+private data class KeyTile(val label: String, val value: String?, val metricKey: String)
+
+/** One score: a thick ring that fills with the score, the number in the middle, the name below. */
+@Composable
+private fun RowScope.ScoreRing(
+    label: String,
+    value: String?,
+    fraction: Float?,
+    color: Color,
+    maxSize: Dp,
+    onClick: () -> Unit,
+) {
+    val track = Palette.surfaceInset
+    Column(
+        modifier = Modifier
+            .weight(1f)
+            .clip(RoundedCornerShape(Metrics.cornerSm))
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = "$label ${value ?: "not available yet"}" }
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            modifier = Modifier.widthIn(max = maxSize).fillMaxWidth().aspectRatio(1f),
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(Modifier.fillMaxSize()) {
+                val stroke = size.minDimension * 0.095f
+                val inset = stroke / 2f
+                val arcSize = Size(size.width - stroke, size.height - stroke)
+                drawArc(
+                    color = track, startAngle = 0f, sweepAngle = 360f, useCenter = false,
+                    topLeft = Offset(inset, inset), size = arcSize, style = Stroke(width = stroke),
+                )
+                val f = (fraction ?: 0f).coerceIn(0f, 1f)
+                if (f > 0f) {
+                    drawArc(
+                        color = color, startAngle = -90f, sweepAngle = 360f * f, useCenter = false,
+                        topLeft = Offset(inset, inset), size = arcSize,
+                        style = Stroke(width = stroke, cap = StrokeCap.Round),
+                    )
+                }
+            }
+            Text(
+                value ?: "–",
+                style = NoopType.number(if (maxSize >= 140.dp) 34f else 26f, androidx.compose.ui.text.font.FontWeight.Bold),
+                color = if (value == null) Palette.textTertiary else Palette.textPrimary,
+            )
+        }
+        Text(label, style = NoopType.overline, color = Palette.textSecondary)
+    }
+}
+
+@Composable
+private fun StrapPill(connected: Boolean, batteryPct: Double?, onClick: () -> Unit) {
+    val text = when {
+        !connected -> "Not connected"
+        batteryPct != null -> "${batteryPct.roundToInt()}%"
+        else -> "Connected"
+    }
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(Metrics.cornerPill))
+            .background(Palette.surfaceRaised)
+            .clickable(onClick = onClick)
+            .heightIn(min = 44.dp)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            Modifier
+                .size(8.dp)
+                .clip(RoundedCornerShape(Metrics.cornerPill))
+                .background(if (connected) Palette.accent else Palette.textTertiary),
+        )
+        Text(text, style = NoopType.captionNumber, color = Palette.textPrimary)
+    }
+}
+
+@Composable
+private fun RowScope.ShortcutTile(label: String, note: String, tint: Color, onClick: () -> Unit) {
+    NoopCard(modifier = Modifier.weight(1f).clip(RoundedCornerShape(Metrics.cardRadius)).clickable(onClick = onClick)) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.size(8.dp).clip(RoundedCornerShape(Metrics.cornerPill)).background(tint))
+                Text(label, style = NoopType.overline, color = Palette.textSecondary)
+            }
+            Text(note, style = NoopType.subhead, color = Palette.textPrimary)
+        }
+    }
+}
+
+@Composable
+private fun ActivityRow(badge: String, badgeColor: Color, title: String, trailing: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Metrics.cornerSm))
+            .clickable(onClick = onClick)
+            .heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .width(84.dp)
+                .clip(RoundedCornerShape(Metrics.cornerSm))
+                .background(badgeColor)
+                .padding(vertical = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(badge, style = NoopType.number(15f, androidx.compose.ui.text.font.FontWeight.Bold), color = Palette.surfaceBase)
+        }
+        Text(title, style = NoopType.headline, color = Palette.textPrimary, modifier = Modifier.weight(1f))
+        Text(trailing, style = NoopType.caption, color = Palette.textSecondary)
+    }
+}
+
+@Composable
+private fun RowScope.KeyNumberTile(tile: KeyTile, onOpenMetric: (String) -> Unit) {
+    NoopCard(
+        modifier = Modifier
+            .weight(1f)
+            .clip(RoundedCornerShape(Metrics.cardRadius))
+            .clickable { onOpenMetric(tile.metricKey) },
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(tile.label, style = NoopType.overline, color = Palette.textSecondary)
+            Text(
+                tile.value ?: "–",
+                style = NoopType.number(24f, androidx.compose.ui.text.font.FontWeight.Bold),
+                color = if (tile.value == null) Palette.textTertiary else Palette.textPrimary,
+            )
+        }
+    }
+}
+
+/** A one-line read of the day from the recovery score (conventional thirds). */
+private fun dayRead(recovery: Double?): String = when {
+    recovery == null -> "Scores appear after your first night with the strap connected."
+    recovery >= 67.0 -> "Well recovered. A hard session fits today."
+    recovery >= 34.0 -> "Moderately recovered. Keep the effort steady."
+    else -> "Low recovery. Go easy and protect tonight's sleep."
+}
+
+private fun startOfTodaySec(): Long {
+    val c = Calendar.getInstance()
+    c.set(Calendar.HOUR_OF_DAY, 0)
+    c.set(Calendar.MINUTE, 0)
+    c.set(Calendar.SECOND, 0)
+    c.set(Calendar.MILLISECOND, 0)
+    return c.timeInMillis / 1000L
+}
+
+private fun durationText(totalSec: Int): String {
+    val h = totalSec / 3600
+    val m = (totalSec % 3600) / 60
+    return if (h > 0) "${h}h ${m}m" else "${m}m"
+}
+
+private fun clockRange(w: WorkoutRow): String {
+    val f = SimpleDateFormat("h:mm a", Locale.getDefault())
+    return f.format(Date(w.startTs * 1000L)) + " to " + f.format(Date(w.endTs * 1000L))
+}

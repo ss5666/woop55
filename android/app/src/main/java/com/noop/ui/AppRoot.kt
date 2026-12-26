@@ -140,6 +140,9 @@ internal enum class Destination(
 ) {
     // Group: Today
     Today("today", R.string.nav_today, Icons.Filled.Home),
+    // The previous, fuller dashboard. Today now opens the redesigned screen; this keeps every card
+    // of the old one reachable from More and from the link at the bottom of Today.
+    TodayClassic("today_classic", R.string.nav_today_classic, Icons.Filled.Home),
     Intelligence("intelligence", R.string.nav_intelligence, Icons.Filled.Psychology),
     // Optional, default-OFF (task #43): the Coupled view (WHOOP-style day read). Reached ONLY via the
     // Today dashboard "Coupled view" card tap-through, so it is deliberately NOT in any [DrawerGroup].
@@ -254,7 +257,7 @@ internal val drawerGroups: List<DrawerGroup> = listOf(
     DrawerGroup("Body", R.string.more_group_body, listOf(
         Destination.Live, Destination.Workouts, Destination.Health, Destination.VitalSigns,
         Destination.LabBook, Destination.Stress, Destination.Breathe, Destination.Intervals,
-        Destination.Rhythm, Destination.Calls, Destination.Lab,
+        Destination.Rhythm, Destination.Calls, Destination.Lab, Destination.TodayClassic,
     ), defaultExpanded = true),
     DrawerGroup("Data", R.string.more_group_data, listOf(
         Destination.FusedRecord, Destination.AppleHealth, Destination.DataSources,
@@ -656,6 +659,19 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
             ) {
                 // --- Live, working screens (existing waves) ---
                 composable(Destination.Today.route) {
+                    TodayV2Screen(
+                        viewModel = viewModel,
+                        onOpenSleep = { nav.navigateTopLevel(Destination.Sleep.route) },
+                        onOpenStress = { nav.navigate(Destination.Stress.route) },
+                        onOpenCalls = { nav.navigate(Destination.Calls.route) },
+                        onOpenLab = { nav.navigate(Destination.Lab.route) },
+                        onOpenMetric = { key -> nav.navigate("vital_detail/$key") },
+                        onOpenWorkouts = { nav.navigateTopLevel(Destination.Workouts.route) },
+                        onOpenDevices = { nav.navigateTopLevel(Destination.Devices.route) },
+                        onOpenClassic = { nav.navigate(Destination.TodayClassic.route) },
+                    )
+                }
+                composable(Destination.TodayClassic.route) {
                     TodayScreen(
                         viewModel = viewModel,
                         // The quick-action "+" lives in the Today header's top-right now (off the

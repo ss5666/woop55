@@ -282,8 +282,12 @@ private fun CallCard(s: CallSession) {
             Text(line1, style = NoopType.subhead, color = Palette.textSecondary)
             val line2 = buildString {
                 append(if (rise == null) "Rise unknown" else "Rise ${signed(rise)} bpm")
-                append(" · settled ")
-                append(s.recoverySec?.let { "in " + formatDuration(it) } ?: "not measured")
+                if (rise != null && rise <= 2) {
+                    append(" · no rise to settle from")
+                } else {
+                    append(" · settled ")
+                    append(s.recoverySec?.let { "in " + formatDuration(it) } ?: "not measured")
+                }
             }
             Text(line2, style = NoopType.subhead, color = Palette.textSecondary)
             val hrv = if (s.callRmssd != null && s.baselineRmssd != null) {
@@ -292,7 +296,7 @@ private fun CallCard(s: CallSession) {
                 ""
             }
             Text(
-                "${s.steps} steps · still ${formatDuration(s.stillSec)} · ${s.buzzes} nudges$hrv",
+                "${s.steps} steps · still ${formatDuration(s.stillSec)} · ${s.buzzes} ${if (s.buzzes == 1) "nudge" else "nudges"}$hrv",
                 style = NoopType.subhead,
                 color = Palette.textSecondary,
             )

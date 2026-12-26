@@ -38,3 +38,10 @@ re-implements those facts as original code — it does not copy their source.
 
 See ATTRIBUTION.md for fuller credit and DISCLAIMER.md for the interoperability and
 fair-use rationale.
+
+Bundled fonts (Android app, android/app/src/main/res/font), each under the SIL Open Font
+License 1.1; licence texts in android/third_party/fonts:
+
+  Inter — Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter)
+  Space Grotesk — Copyright 2020 The Space Grotesk Project Authors
+    (https://github.com/floriankarsten/space-grotesk)

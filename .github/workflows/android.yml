@@ -84,6 +84,8 @@ jobs:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.screens == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 50
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -116,3 +118,18 @@ jobs:
           name: screens
           path: shots
           retention-days: 7
+      # Also publish the images to a throwaway branch, so they can be fetched with plain git.
+      - name: Publish screenshots to the screens-out branch
+        if: always()
+        run: |
+          set -e
+          [ -d shots ] && [ -n "$(ls shots 2>/dev/null)" ] || { echo "no screenshots"; exit 0; }
+          if command -v mogrify >/dev/null; then mogrify -resize 50% -quality 82 -format jpg shots/*.png && rm shots/*.png; fi
+          mkdir /tmp/out && cp shots/* /tmp/out/
+          echo "${GITHUB_SHA}" > /tmp/out/SOURCE_COMMIT
+          cd /tmp/out
+          git init -q -b screens-out
+          git config user.name "github-actions"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A && git commit -q -m "Screenshots for ${GITHUB_SHA}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" screens-out

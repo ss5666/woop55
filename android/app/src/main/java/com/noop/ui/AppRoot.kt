@@ -592,7 +592,15 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
     // Demo flavour only: open the screen an automated screenshot run asked for.
     LaunchedEffect(ScreenshotHook.route) {
         val wanted = ScreenshotHook.route
-        if (wanted != null && wanted != Destination.Today.route) nav.navigate(wanted)
+        if (wanted != null && wanted != Destination.Today.route && !wanted.startsWith("workout_")) nav.navigate(wanted)
+    }
+    // Demo flavour only: the workout screens, drawn from a made-up session in the same full-screen
+    // dialog the real ones use.
+    ScreenshotHook.route?.takeIf { it.startsWith("workout_") }?.let { wanted ->
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = {},
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        ) { WorkoutPreview(wanted) }
     }
     // With the rail showing, no bottom bar is drawn, so screens must stop reserving room for one.
     LaunchedEffect(wideWindow) {

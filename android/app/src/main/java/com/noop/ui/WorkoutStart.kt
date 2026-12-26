@@ -75,7 +75,7 @@ fun StartWorkoutSheet(vm: AppViewModel, onDismiss: () -> Unit) {
     // in-exercise screen — staying mounted so its state survives — and only tells the parent to close
     // (onDismiss) when the live workout itself is closed. Hosted HERE so BOTH entry points (Live +
     // Workouts) that use this sheet get the live workout without each screen wiring it.
-    var showLiveWorkout by remember { mutableStateOf(false) }
+    var showLiveWorkout by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val startWithGps = rememberRequestLocation { granted ->
         vm.startWorkout(selected, gpsEnabled = gpsOn && granted)
         showLiveWorkout = true
@@ -195,7 +195,7 @@ fun WorkoutStartSection(vm: AppViewModel, onAdd: () -> Unit) {
     // Live workout mode (#238): the full-screen in-exercise view. StartWorkoutSheet opens it the
     // moment a workout begins; this re-entry lets the user re-open it from the compact banner after
     // dismissing. Closing just hides the overlay — the workout keeps recording in the background.
-    var showLiveWorkout by remember { mutableStateOf(false) }
+    var showLiveWorkout by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
 
     val w = activeWorkout
     if (w != null) {
@@ -294,7 +294,7 @@ fun WorkoutStartSection(vm: AppViewModel, onAdd: () -> Unit) {
 
     // The full-screen live workout overlay (#238). A plain full-screen Dialog so it floats over
     // whichever screen launched it. Dismiss just hides it; End (inside) stops the workout.
-    if (showLiveWorkout && activeWorkout != null) {
+    if (showLiveWorkout && (activeWorkout != null || WorkoutSessions.recap != null)) {
         Dialog(
             onDismissRequest = { showLiveWorkout = false },
             properties = DialogProperties(usePlatformDefaultWidth = false),

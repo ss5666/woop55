@@ -28,6 +28,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import kotlin.math.roundToInt
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -92,9 +94,20 @@ fun LiveWorkoutScreen(vm: AppViewModel, onClose: () -> Unit) {
     }
 
     val w = activeWorkout
+    // The workout just ended here: show its summary, and close only when Done is tapped.
+    val recap = WorkoutSessions.recap
+    if (w == null && recap != null) {
+        WorkoutSummaryHost(
+            recap = recap, vm = vm, bpm = bpm, profile = profile,
+            onDone = { WorkoutSessions.recap = null; onClose() },
+        )
+        return
+    }
     // If the workout ended elsewhere (e.g. process restart cleared it), close out.
     LaunchedEffect(w == null) { if (w == null) onClose() }
     if (w == null) return
+    // A summary left over from an earlier session must not follow this one.
+    if (recap != null && recap.startMs != w.startMs) SideEffect { WorkoutSessions.recap = null }
 
     val zoneSet = remember(profile.hrMax, profile.hrZoneThresholds) { profile.hrZoneSet }
     val zone = bpm?.let { zoneSet.zoneNumber(it.toDouble()) } ?: 0
@@ -113,126 +126,55 @@ fun LiveWorkoutScreen(vm: AppViewModel, onClose: () -> Unit) {
         pausedDurationMs = w.pausedDurationMs, nowMs = nowMs,
     )
 
-    // A scenic Effort-tinted backdrop behind the whole in-exercise screen — the live workout reads as
-    // an Effort-world hero, not a flat panel.
-    Box(modifier = Modifier.fillMaxSize().background(Palette.surfaceBase)) {
-        ScenicHeroBackground(modifier = Modifier.matchParentSize(), domain = DomainTheme.Effort)
-        // #845: the in-exercise content is fixed-height (HR hero + effort gauge + zone rail + stat row +
-        // End button). On a tall, content-dense screen it ran PAST the available height: the old layout was a
-        // plain fillMaxSize Column with a weighted Spacer pushing End down, so when content overflowed the
-        // Spacer collapsed to nothing and the bottom Avg/Peak/Effort stat row got squeezed against the edge
-        // with its values clipped. Make the column scrollable so the whole stack stays fully readable when it
-        // doesn't fit, and add navigationBarsPadding so the bottom row/button clear the Android 15 gesture
-        // inset. When everything DOES fit there's nothing to scroll, so it looks unchanged.
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .padding(28.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
-        ) {
-            // Header — sport name on the left, a recording-status capsule on the right (glanceable
-            // hierarchy parity with the iOS live-workout redesign; the elapsed clock moved to its own
-            // centered TIME hero below).
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    w.sport.name, style = NoopType.title1, color = Palette.textPrimary,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier
-                        .background(Palette.metricRose.copy(alpha = 0.12f), RoundedCornerShape(50))
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                ) {
-                    Box(Modifier.size(7.dp).clip(CircleShape).background(Palette.metricRose))
-                    Overline(
-                        if (w.pausedAtMs != null) uiString(R.string.workout_action_paused)
-                        else uiString(R.string.workout_action_recording),
-                        color = Palette.metricRose,
-                    )
-                }
-            }
-
-            // Centered TIME hero — the elapsed clock, promoted out of the header into the glanceable stack.
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Overline("Time", color = Palette.textSecondary)
-                Text(
-                    // elapsedClock, not a local %d:%02d — that one had no hour roll-over, so this hero
-                    // read "90:00" for a 90-minute session while every card that opens this screen read
-                    // "1:30:00". The iOS twin had the identical local formatter and is fixed alongside.
-                    elapsedClock(elapsedS),
-                    style = NoopType.number(56f), color = Palette.textPrimary,
-                )
-            }
-
-            // Centered live-HR hero — tinted to the current zone; the zone label sits on the zone rail below.
-            HeroHeartRate(bpm = bpm, zone = zone)
-
-            // The accumulating Effort — same liveStrain source and 0–21 / 0–100 scale, rendered as a centered
-            // free metric to sit alongside TIME and HEART RATE. Keeps the "of N" scale the iOS redesign dropped.
-            EffortGauge(liveStrain = w.liveStrain, effortScale = effortScale)
-
-            // Zone section — the zone label capsule on the header row, the five-segment rail, and the band.
-            ZoneRail(zone = zone, zoneSet = zoneSet)
-
-            // Live stats grid — avg / peak / effort, from the captured window.
-            Row(horizontalArrangement = Arrangement.spacedBy(Metrics.gap), modifier = Modifier.fillMaxWidth()) {
-                StatTile(modifier = Modifier.weight(1f), label = uiString(R.string.l10n_live_workout_screen_avg_cdc93143), value = if (w.avgHr > 0) "${w.avgHr}" else "—",
-                    accent = if (w.avgHr > 0) Palette.metricRose else Palette.textPrimary)
-                StatTile(modifier = Modifier.weight(1f), label = uiString(R.string.l10n_live_workout_screen_peak_c83dbbd3), value = if (w.peakHr > 0) "${w.peakHr}" else "—",
-                    accent = if (w.peakHr > 0) Palette.metricRose else Palette.textPrimary)
-                StatTile(modifier = Modifier.weight(1f), label = uiString(R.string.l10n_live_workout_screen_effort_8c974bc6), value = UnitFormatter.effortDisplay(w.liveStrain, effortScale),
-                    accent = Palette.strainColor(w.liveStrain))
-            }
-
-            // Live GPS distance + average pace for distance sports (#1195). The values are already computed
-            // and published on every accepted fix (mirrored from GpsSession into ActiveWorkout) — this only
-            // surfaces them live, where before they appeared solely in the post-workout detail. Hidden until
-            // the first accepted fix, so a denied-permission session shows no empty tiles. Reuses the already
-            // localized "Distance"/"Pace" labels. Mirrors the iOS DistancePaceRowIfPresent leaf.
-            if (w.gpsEnabled && w.track.isNotEmpty()) {
-                Row(horizontalArrangement = Arrangement.spacedBy(Metrics.gap), modifier = Modifier.fillMaxWidth()) {
-                    StatTile(modifier = Modifier.weight(1f), label = uiString(R.string.l10n_live_screen_distance_42320809),
-                        value = UnitFormatter.distanceFromMeters(w.distanceM, unitSystem), accent = Palette.effortColor)
-                    StatTile(modifier = Modifier.weight(1f), label = uiString(R.string.l10n_live_screen_pace_7a9a6226),
-                        value = UnitFormatter.paceFromSecPerKm(w.paceSecPerKm, unitSystem), accent = Palette.effortColor)
-                }
-            }
-
-            // Additive sensor readout — only renders when a connected standard fitness sensor is feeding.
-            SensorRow(sensor)
-
-            // #845: a fixed gap before End instead of a weighted Spacer. A weight needs a bounded height to
-            // share out, but the column is now scrollable (unbounded), so a weighted Spacer can't size and
-            // the End button would no longer be separated from the stats. A constant gap keeps the spacing
-            // and the button stays reachable by scrolling when the content overflows.
-            Spacer(Modifier.height(12.dp))
-
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                Button(
-                    onClick = { vm.toggleWorkoutPause() }, modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(vertical = 14.dp),
-                ) { Text(if (w.pausedAtMs != null) uiString(R.string.workout_action_resume) else uiString(R.string.workout_action_pause), style = NoopType.headline) }
-                Button(
-                    onClick = { showDeleteConfirm = true }, modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(vertical = 14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Palette.statusCritical),
-                ) { Text(uiString(R.string.workout_action_delete), style = NoopType.headline) }
-                Button(
-                    onClick = { showEndConfirm = true }, modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(vertical = 14.dp),
-                ) { Text(uiString(R.string.workout_action_end), style = NoopType.headline) }
-            }
-        }
+    // Efforts and rests. Rest starts and ends ONLY on the Rest / Go button: heart rate dipping in the
+    // middle of an effort never changes the screen. `restTick` redraws after a tap; the one-second
+    // clock above redraws the rest.
+    val tracker = remember(w.startMs) { WorkoutSessions.tracker(w.startMs) }
+    var restTick by remember { mutableStateOf(0) }
+    val readyAt = WorkoutMath.readyAt(profile.hrMax)
+    LaunchedEffect(nowMs) {
+        val b = bpm ?: return@LaunchedEffect
+        // One strap buzz when the heart is back down: ready to go again.
+        if (tracker.onSample(b, nowMs, readyAt)) vm.buzz(1)
     }
+
+    val frame = remember(w, bpm, nowMs, restTick) {
+        val nowS = nowMs / 1000L
+        val gps = w.gpsEnabled && w.track.isNotEmpty()
+        WorkoutFrame(
+            sport = w.sport.name,
+            paused = w.pausedAtMs != null,
+            bpm = bpm,
+            zone = zone,
+            zoneFraction = WorkoutMath.zoneFraction(bpm, zoneSet),
+            elapsedS = elapsedS,
+            avgHr = w.avgHr,
+            peakHr = w.peakHr,
+            distance = if (gps) UnitFormatter.distanceFromMeters(w.distanceM, unitSystem) else null,
+            pace = if (gps) UnitFormatter.paceFromSecPerKm(w.paceSecPerKm, unitSystem) else null,
+            strainText = UnitFormatter.effortDisplay(w.liveStrain, effortScale),
+            strainFraction = (w.liveStrain / 100.0).toFloat(),
+            recent = w.samples.filter { it.ts >= nowS - 300L }.map { it.bpm.toDouble() },
+            hrMax = profile.hrMax,
+            readyAt = readyAt,
+            resting = tracker.resting,
+            restPeak = tracker.restPeak,
+            restElapsedS = ((nowMs - tracker.restStartMs) / 1000L).coerceAtLeast(0L),
+            effortNumber = tracker.efforts.size + 1,
+            effortElapsedS = ((nowMs - tracker.effortStartMs) / 1000L).coerceAtLeast(0L),
+            efforts = tracker.efforts + listOfNotNull(tracker.open(bpm)),
+        )
+    }
+
+    WorkoutLiveBody(
+        f = frame,
+        onRest = { tracker.toggle(bpm, System.currentTimeMillis()); restTick++ },
+        onPause = { vm.toggleWorkoutPause() },
+        onEnd = { showEndConfirm = true },
+        onDiscard = { showDeleteConfirm = true },
+        // Additive sensor readout — only renders when a connected standard fitness sensor is feeding.
+        extra = { SensorRow(sensor) },
+    )
 
     // Confirm before ending (#517): a stray tap on "End workout" used to stop the session and
     // discard the in-progress recording with no way back.
@@ -253,7 +195,25 @@ fun LiveWorkoutScreen(vm: AppViewModel, onClose: () -> Unit) {
                 )
             },
             confirmButton = {
-                TextButton(onClick = { showEndConfirm = false; vm.endWorkout(); onClose() }) {
+                TextButton(onClick = {
+                    showEndConfirm = false
+                    val endMs = System.currentTimeMillis()
+                    // Same floor endWorkout() saves at; anything shorter is dropped, so no summary.
+                    val kept = w.samples.size >= 2 &&
+                        (endMs - w.startMs) / 1000L >= WorkoutEditing.MIN_MANUAL_SPAN_SECONDS
+                    if (kept) {
+                        WorkoutSessions.recap = WorkoutRecap(
+                            sport = w.sport.name, startMs = w.startMs, endMs = endMs, activeS = elapsedS,
+                            ts = w.samples.map { it.ts }, bpm = w.samples.map { it.bpm },
+                            avgHr = w.avgHr, peakHr = w.peakHr, liveStrain = w.liveStrain,
+                            gps = w.gpsEnabled && w.track.isNotEmpty(),
+                            distanceM = w.distanceM, paceSecPerKm = w.paceSecPerKm,
+                            efforts = tracker.finish(bpm, endMs), endBpm = bpm,
+                        )
+                    }
+                    vm.endWorkout()
+                    if (!kept) onClose()
+                }) {
                     Text(
                         uiString(R.string.l10n_live_workout_screen_end_workout_3e8d6238),
                         style = NoopType.body, color = Palette.statusCritical,
@@ -322,118 +282,72 @@ private fun SensorRow(sensor: StandardHrSource.SensorMetrics) {
     }
 }
 
+/**
+ * The summary shown when a workout ends. Fills in what is only known afterwards: the saved Strain
+ * and calories, the heart-rate fall a minute after stopping, and the comparison with the previous
+ * session of the same sport.
+ */
 @Composable
-private fun EffortGauge(liveStrain: Double, effortScale: EffortScale) {
-    val outOf = if (effortScale == EffortScale.WHOOP) 21.0 else 100.0
-    val value = UnitFormatter.effortValue(liveStrain, effortScale)
-    // A centered free metric to sit alongside TIME and HEART RATE (glanceable parity with the iOS
-    // live-workout redesign). The value counts up; the scale denominator stays visible below — a bare
-    // number on the WHOOP 0–21 scale is ambiguous without "of 21", so unlike the iOS change we keep it.
-    // mergeDescendants: read "Effort building, <value>, of N" as one TalkBack utterance (the CountUpText
-    // otherwise reads on its own), matching the iOS effort VoiceOver label without new strings.
-    Column(
-        modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Overline("Effort building", color = Palette.effortColor)
-        CountUpText(
-            value = value,
-            format = { v ->
-                if (effortScale == EffortScale.WHOOP) String.format(java.util.Locale.US, "%.1f", v)
-                else v.toInt().toString()
-            },
-            style = NoopType.number(56f),
-            color = Palette.textPrimary,
-        )
-        Text(
-            uiString(R.string.l10n_live_workout_screen_of_c5e92da0, outOf.toInt()),
-            style = NoopType.captionNumber, color = Palette.textSecondary,
-        )
-    }
-}
+private fun WorkoutSummaryHost(
+    recap: WorkoutRecap,
+    vm: AppViewModel,
+    bpm: Int?,
+    profile: ProfileStore,
+    onDone: () -> Unit,
+) {
+    val context = LocalContext.current
+    val effortScale = UnitPrefs.effortScale(context)
+    val unitSystem = UnitPrefs.distanceSystem(context)
+    val zoneSet = remember(profile.hrMax, profile.hrZoneThresholds) { profile.hrZoneSet }
+    val saved by vm.lastWorkout.collectAsStateWithLifecycle()
+    val row = saved?.takeIf { it.startTs == recap.startMs / 1000L }
 
-@Composable
-private fun HeroHeartRate(bpm: Int?, zone: Int) {
-    val tint = when {
-        bpm == null -> Palette.textSecondary
-        zone >= 1 -> Palette.hrZoneColor(zone)
-        else -> Palette.effortColor
+    var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(recap.startMs) {
+        while (true) { nowMs = System.currentTimeMillis(); delay(1000) }
     }
-    // Centered free metric — no card chrome, matching the TIME and EFFORT heroes. The zone label moved
-    // to the zone-rail header row below, so the heart rate reads as one clean value.
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Overline("Heart rate", color = Palette.textSecondary)
-        Text(bpm?.toString() ?: "—", style = NoopType.number(72f), color = tint)
-        Text("bpm", style = NoopType.subhead, color = Palette.textSecondary)
-    }
-}
-
-@Composable
-private fun ZoneRail(zone: Int, zoneSet: com.noop.analytics.HrZoneSet) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        // Header row: the section label with the current-zone capsule on the right (moved off the HR hero).
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Overline("HR zone")
-            Spacer(Modifier.weight(1f))
-            val capsuleTint = if (zone >= 1) Palette.hrZoneColor(zone) else Palette.effortColor
-            Text(
-                if (zone >= 1) "Zone $zone · ${zoneName(zone)}" else "Below Zone 1",
-                style = NoopType.captionNumber,
-                color = capsuleTint,
-                modifier = Modifier
-                    .background(capsuleTint.copy(alpha = 0.12f), RoundedCornerShape(50))
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-            )
+    // Heart-rate fall one minute after stopping, read once as that minute passes.
+    var after1Min by remember(recap.startMs) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(nowMs) {
+        val sinceEnd = nowMs - recap.endMs
+        val end = recap.endBpm
+        if (after1Min == null && end != null && bpm != null && sinceEnd in 60_000L..75_000L) {
+            after1Min = end - bpm
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-            (1..5).forEach { z ->
-                val active = z == zone
-                val color = Palette.hrZoneColor(z)
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(if (active) 44.dp else 34.dp)
-                        .background(
-                            if (active) color else color.copy(alpha = 0.18f),
-                            RoundedCornerShape(8.dp),
-                        )
-                        .border(
-                            1.dp,
-                            if (active) color else Palette.hairline,
-                            RoundedCornerShape(8.dp),
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        uiString(R.string.l10n_live_workout_screen_z_z_d3991a28, z),
-                        style = NoopType.captionNumber,
-                        color = if (active) Palette.surfaceBase else Palette.textTertiary,
-                    )
-                }
-            }
-        }
-        // The bpm band of the current zone, so the rail reads as concrete, not abstract.
-        val band = zoneSet.zones.firstOrNull { it.number == zone }
-        Text(
-            if (band != null)
-                "Zone $zone: ${band.lower.toInt()} - ${band.upper.toInt()} bpm (${(band.lowerPct * 100).toInt()} - ${(band.upperPct * 100).toInt()}% max HR)"
-            else "Warming up - keep moving to climb into Zone 1.",
-            style = NoopType.footnote,
-            color = Palette.textTertiary,
-        )
     }
-}
+    val waitS = ((recap.endMs + 60_000L - nowMs) / 1000L).takeIf { it > 0 && recap.endBpm != null }
 
-private fun zoneName(zone: Int): String = when (zone) {
-    1 -> "Recovery"
-    2 -> "Fat burn"
-    3 -> "Aerobic"
-    4 -> "Threshold"
-    5 -> "Maximum"
-    else -> ""
+    val driftPct = remember(recap) {
+        if (recap.ts.isEmpty()) null
+        else com.noop.analytics.lab.LabMetrics.drift(
+            com.noop.analytics.lab.LabMetrics.dense(recap.ts, recap.bpm, recap.ts.first(), recap.ts.last()),
+        )?.pct
+    }
+    var vsLast by remember(recap.startMs) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(recap.startMs) {
+        val previous = vm.labReports(40)
+            .firstOrNull { it.sport == recap.sport && it.startTs < recap.startMs / 1000L - 60L }
+        val before = previous?.avgHr
+        if (before != null && recap.avgHr > 0) vsLast = recap.avgHr - before.roundToInt()
+    }
+
+    val distanceM = row?.distanceM ?: recap.distanceM
+    val showDistance = recap.gps && distanceM > 0.0
+    WorkoutSummaryBody(
+        recap = recap,
+        zoneSet = zoneSet,
+        hrMax = profile.hrMax,
+        stats = WorkoutSummaryStats(
+            // The saved score once it exists, so this matches the workout list; the live figure until then.
+            strainText = UnitFormatter.effortDisplay(row?.strain ?: recap.liveStrain, effortScale),
+            distance = if (showDistance) UnitFormatter.distanceFromMeters(distanceM, unitSystem) else null,
+            pace = if (showDistance) UnitFormatter.paceFromSecPerKm(recap.paceSecPerKm, unitSystem) else null,
+            kcal = row?.energyKcal?.roundToInt(),
+            after1Min = after1Min,
+            afterWaitS = if (after1Min == null) waitS else null,
+            driftPct = driftPct,
+            vsLastBpm = vsLast,
+        ),
+        onDone = onDone,
+    )
 }

@@ -54,8 +54,9 @@ enum class EffortScale(val raw: String) {
     WHOOP("whoop");
 
     companion object {
-        /** An unset/unknown value resolves to NOOP's native 0–100 axis. */
-        fun fromRaw(raw: String?): EffortScale = entries.firstOrNull { it.raw == raw } ?: HUNDRED
+        /** An unset/unknown value resolves to the 0–21 axis in this build (the stored value is still
+         *  0–100; only the display changes). Settings can switch it back to 0–100. */
+        fun fromRaw(raw: String?): EffortScale = entries.firstOrNull { it.raw == raw } ?: WHOOP
     }
 }
 

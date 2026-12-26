@@ -469,6 +469,7 @@ private fun MetricChartCard(
                     modifier = Modifier.height(Metrics.chartHeight),
                     color = accent,
                     fill = true,
+                    selectionEnabled = true,
                 )
                 n == 1 -> SinglePoint(values.first(), accent, fmt)
                 else -> EmptyChart()

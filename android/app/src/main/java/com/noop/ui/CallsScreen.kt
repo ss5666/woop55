@@ -24,9 +24,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -253,7 +250,17 @@ private fun CallCard(s: CallSession) {
                 Text(formatDuration(s.durationSec), style = NoopType.bodyNumber, color = Palette.textSecondary)
             }
             Text(whenText, style = NoopType.caption, color = Palette.textTertiary)
-            CallSparkline(s, Modifier.fillMaxWidth().height(56.dp))
+            // Drag across it to read any second of the call; each step ticks under the finger.
+            LineChart(
+                values = s.hr.map { if (it > 0) it.toDouble() else Double.NaN },
+                modifier = Modifier.fillMaxWidth().height(72.dp),
+                color = Palette.accent,
+                fill = false,
+                selectionEnabled = true,
+                timestamps = s.hr.indices.map { s.startMs / 1000L + it },
+                formatValue = { "${Math.round(it)} bpm" },
+            )
+            CallSparkline(s, Modifier.fillMaxWidth().height(10.dp))
             val rise = s.riseBpm
             val readings = s.hr.count { it > 0 }
             if (readings < s.hr.size / 5) {
@@ -293,32 +300,17 @@ private fun CallCard(s: CallSession) {
     }
 }
 
-/** Heart rate across the call. Walking stretches are shaded, and a faint line marks the baseline. */
+/** A thin strip under the chart: shaded where the wearer was walking during the call. */
 @Composable
 private fun CallSparkline(s: CallSession, modifier: Modifier = Modifier) {
-    val line = Palette.accent
-    val shade = Palette.textTertiary.copy(alpha = 0.18f)
-    val base = Palette.textTertiary.copy(alpha = 0.6f)
+    val shade = Palette.textTertiary.copy(alpha = 0.35f)
     Canvas(modifier) {
-        val pts = s.hr
-        val valid = pts.filter { it > 0 }
-        if (pts.size < 2 || valid.size < 2) return@Canvas
-        var lo = valid.minOrNull() ?: return@Canvas
-        var hi = valid.maxOrNull() ?: return@Canvas
-        s.baselineHr?.let { b ->
-            if (b < lo) lo = b
-            if (b > hi) hi = b
-        }
-        lo -= 3
-        hi += 3
-        val span = (hi - lo).coerceAtLeast(1).toFloat()
-        val stepX = size.width / (pts.size - 1).toFloat()
-        fun y(bpm: Int): Float = size.height - (bpm - lo) / span * size.height
-
-        // Walking stretches.
+        val n = s.hr.size
+        if (n < 2) return@Canvas
+        val stepX = size.width / (n - 1).toFloat()
         var runStart = -1
-        for (i in 0..pts.size) {
-            val w = i < pts.size && s.walking.getOrElse(i) { 0 } == 1
+        for (i in 0..n) {
+            val w = i < n && s.walking.getOrElse(i) { 0 } == 1
             if (w && runStart < 0) runStart = i
             if (!w && runStart >= 0) {
                 drawRect(
@@ -329,22 +321,6 @@ private fun CallSparkline(s: CallSession, modifier: Modifier = Modifier) {
                 runStart = -1
             }
         }
-        s.baselineHr?.let { b ->
-            drawLine(base, Offset(0f, y(b)), Offset(size.width, y(b)), strokeWidth = 1.dp.toPx())
-        }
-        val path = Path()
-        var penDown = false
-        for (i in pts.indices) {
-            val bpm = pts[i]
-            if (bpm <= 0) {
-                penDown = false
-                continue
-            }
-            val x = i * stepX
-            if (penDown) path.lineTo(x, y(bpm)) else path.moveTo(x, y(bpm))
-            penDown = true
-        }
-        drawPath(path, line, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round))
     }
 }
 

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -40,7 +41,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -424,6 +427,7 @@ fun LineChart(
         else values.indices.filter { values[it].isFinite() }.map { segmentIds[it] }
     }
     var selectedIndex by remember(cleanValues) { mutableIntStateOf(-1) }
+    ChartSelectionHaptics(selectedIndex)
     // Hoisted, not recomputed per gesture event: the drag handler fires every frame and this allocates a
     // list the length of the series. Keyed on both inputs so the gesture handlers can be keyed on IT:
     // keying them on `cleanValues` alone would let a timestamp change leave them hit-testing against
@@ -841,6 +845,7 @@ fun BarChart(
     // Selection survives release, but belongs to this dataset (including its dates), not a slot.
     var selectedIndex by remember(values, cleanSelectionLabels) { mutableIntStateOf(-1) }
     var holding by remember(values, cleanSelectionLabels) { mutableStateOf(false) }
+    ChartSelectionHaptics(selectedIndex)
     val density = LocalDensity.current
     val axisWidth = if (axisStep != null && axisStep > 0) with(density) { 54.dp.toPx() } else 0f
     // Pre-laid value-label Paint, remembered rather than allocated inside the draw block (the old code
@@ -1442,5 +1447,19 @@ fun TimelineChart(
                 style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round),
             )
         }
+    }
+}
+
+// MARK: - Selection haptics
+//
+// One light tick each time the point under the finger changes, so scrubbing a chart can be felt as
+// well as seen. Shared by every chart that tracks a selected index; nothing fires while no point is
+// selected (index < 0), so static charts are unaffected.
+
+@Composable
+internal fun ChartSelectionHaptics(selectedIndex: Int) {
+    val haptics = LocalHapticFeedback.current
+    LaunchedEffect(selectedIndex) {
+        if (selectedIndex >= 0) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
     }
 }

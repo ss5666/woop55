@@ -1495,6 +1495,7 @@ private fun Hero(
                             fill = false,
                             timestamps = nightHr.map { it.bucket },
                             formatValue = { "${Math.round(it)} bpm" },
+                            selectionEnabled = true,
                         )
                     }
                     val segments = stageSegments(s)

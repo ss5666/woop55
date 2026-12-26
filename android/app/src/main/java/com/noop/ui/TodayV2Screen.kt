@@ -370,8 +370,14 @@ private fun RowScope.ShortcutTile(label: String, tint: Color, onClick: () -> Uni
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Box(Modifier.size(8.dp).clip(RoundedCornerShape(Metrics.cornerPill)).background(tint))
-        Text(label, style = NoopType.headline, color = Palette.textPrimary, modifier = Modifier.weight(1f))
-        Text("›", style = NoopType.headline, color = Palette.textTertiary)
+        Text(
+            label,
+            style = NoopType.headline,
+            color = Palette.textPrimary,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 

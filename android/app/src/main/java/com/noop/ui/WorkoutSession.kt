@@ -423,8 +423,7 @@ private fun WorkoutDetails(f: WorkoutFrame, zoneColor: Color) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             WorkoutTile("TIME", elapsedClock(f.elapsedS), Modifier.weight(1f))
             if (f.distance != null && f.pace != null) {
-                WorkoutTile("DISTANCE", f.distance, Modifier.weight(1f))
-                WorkoutTile("PACE", f.pace, Modifier.weight(1f))
+                DistancePaceTiles(f.distance, f.pace)
             } else {
                 WorkoutTile("AVG", if (f.avgHr > 0) "${f.avgHr}" else "–", Modifier.weight(1f))
                 WorkoutTile("PEAK", if (f.peakHr > 0) "${f.peakHr}" else "–", Modifier.weight(1f))
@@ -542,6 +541,17 @@ private fun WorkoutTile(label: String, value: String, modifier: Modifier = Modif
             overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+/**
+ * Distance and pace side by side. The formatted text arrives as "3.42 km" / "5:31 /km"; the number
+ * goes in the tile and the unit becomes the distance tile's label, so neither is cut short.
+ */
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.DistancePaceTiles(distance: String, pace: String) {
+    val unit = distance.substringAfter(' ', "").uppercase(Locale.getDefault())
+    WorkoutTile(unit.ifEmpty { "DISTANCE" }, distance.substringBefore(' '), Modifier.weight(1f))
+    WorkoutTile("PACE", pace.substringBefore(' '), Modifier.weight(1f))
 }
 
 @Composable
@@ -674,7 +684,7 @@ internal fun WorkoutSummaryBody(
                 ) {
                     SummaryHeader(recap)
                     SummaryNumbers(recap, stats, zoneSeconds)
-                    SummaryChart(recap, zoneSet)
+                    SummaryChart(recap, zoneSet, tall = true)
                 }
                 Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
                     Column(
@@ -735,8 +745,7 @@ private fun SummaryNumbers(recap: WorkoutRecap, stats: WorkoutSummaryStats, zone
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             WorkoutTile("PEAK", if (recap.peakHr > 0) "${recap.peakHr}" else "–", Modifier.weight(1f))
             if (stats.distance != null && stats.pace != null) {
-                WorkoutTile("DISTANCE", stats.distance, Modifier.weight(1f))
-                WorkoutTile("PACE", stats.pace, Modifier.weight(1f))
+                DistancePaceTiles(stats.distance, stats.pace)
             } else {
                 WorkoutTile("ZONE 4–5", elapsedClock((zoneSeconds[4] + zoneSeconds[5]).toLong()), Modifier.weight(1f))
                 WorkoutTile("KCAL", stats.kcal?.toString() ?: "–", Modifier.weight(1f))
@@ -747,7 +756,7 @@ private fun SummaryNumbers(recap: WorkoutRecap, stats: WorkoutSummaryStats, zone
 
 /** The whole session's heart rate, coloured by zone. Drag across it to read any moment. */
 @Composable
-private fun SummaryChart(recap: WorkoutRecap, zoneSet: HrZoneSet) {
+private fun SummaryChart(recap: WorkoutRecap, zoneSet: HrZoneSet, tall: Boolean = false) {
     if (recap.bpm.size < 2 || recap.ts.size != recap.bpm.size) return
     // Every second up to an hour; beyond that, evenly thinned so the line stays quick to draw.
     val step = recap.bpm.size / 3600 + 1
@@ -766,7 +775,7 @@ private fun SummaryChart(recap: WorkoutRecap, zoneSet: HrZoneSet) {
         Text("HEART RATE", style = NoopType.overline, color = Palette.textSecondary)
         LineChart(
             values = values,
-            modifier = Modifier.fillMaxWidth().height(170.dp),
+            modifier = Modifier.fillMaxWidth().height(if (tall) 280.dp else 170.dp),
             color = Palette.accent,
             fill = false,
             selectionEnabled = true,
@@ -825,7 +834,7 @@ private fun SummaryAfter(stats: WorkoutSummaryStats) {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
         val after = stats.after1Min
         WorkoutTile(
-            "AFTER 1 MIN",
+            "HR DROP",
             when {
                 after != null -> if (after >= 0) "−$after" else "+${-after}"
                 stats.afterWaitS != null -> elapsedClock(stats.afterWaitS)

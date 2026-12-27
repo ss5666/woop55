@@ -611,10 +611,7 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
         ) {
             val art = remember {
-                com.noop.car.CarArt.render(
-                    context, 72, 1.4, 92.0, 62.0, 38.6, "8.1",
-                    List(30) { 70.0 + 9.0 * kotlin.math.sin(it / 4.0) + it * 0.2 },
-                )
+                com.noop.car.CarArt.render(context, 85, 2.6)
             }
             androidx.compose.foundation.Image(
                 bitmap = art.asImageBitmap(),

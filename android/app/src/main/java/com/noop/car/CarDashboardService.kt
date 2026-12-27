@@ -44,9 +44,12 @@ import kotlin.math.roundToInt
  *
  * Android Auto only runs a sideloaded app in its media slot, and only lets an app fill fixed
  * templates, so this presents the dashboard the one way that slot allows: the "now playing" card is a
- * picture drawn here (rings, live heart rate, stress, the last half hour) with heart rate and stress as
- * its title, and the browse list is the day's figures. Nothing is played and audio focus is never
- * requested, so music keeps playing.
+ * picture drawn here (live heart rate and stress, as large as the square allows) with the day's scores
+ * as the text beside it, and the browse list is the day's figures. Nothing is played and audio focus
+ * is never requested, so music keeps playing.
+ *
+ * The car decides how big the picture is, and in split view it is small, so the picture carries two
+ * numbers and nothing else.
  *
  * The service answers Android Auto and this app only; any other caller is refused, so no other app on
  * the phone can read these numbers through it.
@@ -60,13 +63,14 @@ class CarDashboardService : MediaBrowserService() {
         val hrv: Double? = null,
         val restingHr: Int? = null,
         val stress: Double? = null,
-        val spark: List<Double> = emptyList(),
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var session: MediaSession
     private var snapshot = Snapshot()
-    private var showing = false
+    // "Playing" from the start, so the card is on screen as soon as the app is opened in the car,
+    // with no play button to press. The car's pause button still works.
+    private var showing = true
     private var lastPushed: String? = null
     private var lastList: String? = null
 
@@ -185,27 +189,28 @@ class CarDashboardService : MediaBrowserService() {
         )
     }
 
-    /** Title, subtitle and picture are built from one reading, so they cannot disagree. */
+    /** Text and picture are built from one reading, so they cannot disagree. */
     private suspend fun push() {
         val s = snapshot
         val hr = liveHr()
-        val title = hr?.let { "$it bpm" } ?: "No live heart rate"
-        val line = stressText(s)?.let { "Stress $it" } ?: "Stress –"
-        val day = listOfNotNull(
-            s.recovery?.let { "Recovery ${it.roundToInt()}%" },
-            strainText(s)?.let { "Strain $it" },
-            s.sleepPct?.let { "Sleep ${it.roundToInt()}%" },
+        // The picture is heart rate and stress; the text beside it is the rest of the day.
+        val title = listOf(
+            "Sleep " + (s.sleepPct?.let { "${it.roundToInt()}%" } ?: "–"),
+            "Recovery " + (s.recovery?.let { "${it.roundToInt()}%" } ?: "–"),
+            "Strain " + (strainText(s) ?: "–"),
         ).joinToString(" · ")
-        val key = "$title|$line|$day|${s.spark.size}|${s.spark.lastOrNull()}"
+        val line = if (hr != null) {
+            "Live · " + java.text.SimpleDateFormat("h:mm a", Locale.getDefault()).format(java.util.Date())
+        } else {
+            "No live heart rate"
+        }
+        val key = "$hr|${stressText(s)}|$title|$line"
         if (key != lastPushed) {
-            val art = withContext(Dispatchers.Default) {
-                CarArt.render(this@CarDashboardService, hr, s.stress, s.sleepPct, s.recovery, s.strain, strainText(s), s.spark)
-            }
+            val art = withContext(Dispatchers.Default) { CarArt.render(this@CarDashboardService, hr, s.stress) }
             session.setMetadata(
                 MediaMetadata.Builder()
                     .putString(MediaMetadata.METADATA_KEY_TITLE, title)
                     .putString(MediaMetadata.METADATA_KEY_ARTIST, line)
-                    .putString(MediaMetadata.METADATA_KEY_ALBUM, day)
                     .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art)
                     .build(),
             )
@@ -244,10 +249,6 @@ class CarDashboardService : MediaBrowserService() {
         } catch (_: Throwable) {
             null
         }
-        val now = System.currentTimeMillis() / 1000L
-        val recent = repo.hrSamplesUnion(strapId, now - 1_800L, now, limit = 4_000)
-        val spark = recent.groupBy { (it.ts - (now - 1_800L)) / 60L }
-            .toSortedMap().values.map { minute -> minute.map { it.bpm }.average() }
         Snapshot(
             sleepPct = sleepScore ?: today?.efficiency?.let { if (it <= 1.0) it * 100.0 else it },
             recovery = today?.recovery,
@@ -255,7 +256,6 @@ class CarDashboardService : MediaBrowserService() {
             hrv = today?.avgHrv,
             restingHr = today?.restingHr,
             stress = stress,
-            spark = spark,
         )
     }
 
@@ -275,100 +275,61 @@ class CarDashboardService : MediaBrowserService() {
     }
 }
 
-/** Draws the square picture the car shows: three rings, heart rate, stress, the last half hour. */
+/**
+ * Draws the square picture the car shows: heart rate on top, stress in a block coloured by its level.
+ * Two numbers only, each as large as the square allows, because the car draws this small.
+ */
 internal object CarArt {
     private const val SIZE = 600
 
     private fun face(context: Context, id: Int, fallback: Typeface): Typeface =
         try { ResourcesCompat.getFont(context, id) ?: fallback } catch (_: Throwable) { fallback }
 
-    fun render(
-        context: Context,
-        hr: Int?,
-        stress: Double?,
-        sleepPct: Double?,
-        recovery: Double?,
-        strainStored: Double?,
-        strainText: String?,
-        spark: List<Double>,
-    ): Bitmap {
+    fun render(context: Context, hr: Int?, stress: Double?): Bitmap {
         val t = DarkTokens
         val bitmap = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
         val c = Canvas(bitmap)
         val display = face(context, R.font.space_grotesk_700, Typeface.DEFAULT_BOLD)
-        val label = face(context, R.font.inter_600, Typeface.DEFAULT_BOLD)
+        val label = face(context, R.font.inter_700, Typeface.DEFAULT_BOLD)
         val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-        val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
         val text = Paint(Paint.ANTI_ALIAS_FLAG)
 
         fill.color = t.surfaceRaised.toArgb()
         c.drawRect(0f, 0f, SIZE.toFloat(), SIZE.toFloat(), fill)
 
-        fun caption(s: String, x: Float, y: Float, align: Paint.Align) {
-            text.typeface = label; text.textSize = 19f; text.letterSpacing = 0.14f
-            text.color = t.textTertiary.toArgb(); text.textAlign = align
-            c.drawText(s, x, y, text)
-            text.letterSpacing = 0f
-        }
-        fun ring(cx: Float, fraction: Double?, color: Int, value: String, name: String) {
-            val cy = 112f
-            val r = 62f
-            stroke.strokeWidth = 15f
-            stroke.color = t.surfaceInset.toArgb()
-            c.drawCircle(cx, cy, r, stroke)
-            val f = (fraction ?: 0.0).coerceIn(0.0, 1.0).toFloat()
-            if (f > 0f) {
-                stroke.color = color
-                c.drawArc(RectF(cx - r, cy - r, cx + r, cy + r), -90f, 360f * f, false, stroke)
-            }
-            text.typeface = display; text.textSize = 36f; text.textAlign = Paint.Align.CENTER
-            text.color = t.textPrimary.toArgb()
-            c.drawText(value, cx, cy + 13f, text)
-            caption(name, cx, cy + r + 38f, Paint.Align.CENTER)
-        }
-        ring(110f, sleepPct?.div(100.0), t.restColor.toArgb(), sleepPct?.let { "${it.roundToInt()}%" } ?: "–", "SLEEP")
-        ring(300f, recovery?.div(100.0), t.chargeColor.toArgb(), recovery?.let { "${it.roundToInt()}%" } ?: "–", "RECOVERY")
-        ring(490f, strainStored?.div(100.0), t.effortColor.toArgb(), strainText ?: "–", "STRAIN")
-
-        // Heart rate
-        text.typeface = display; text.textSize = 176f; text.textAlign = Paint.Align.LEFT
-        text.color = if (hr != null) t.textPrimary.toArgb() else t.textTertiary.toArgb()
+        // Heart rate: as large as fits the width, whether two digits or three.
         val hrText = hr?.toString() ?: "–"
-        c.drawText(hrText, 40f, 392f, text)
-        val hrWidth = text.measureText(hrText)
-        caption("BPM", 40f + hrWidth + 14f, 318f, Paint.Align.LEFT)
+        text.typeface = display
+        text.textAlign = Paint.Align.CENTER
+        text.textSize = 330f
+        val width = text.measureText(hrText)
+        if (width > 520f) text.textSize = 330f * 520f / width
+        text.color = if (hr != null) t.textPrimary.toArgb() else t.textTertiary.toArgb()
+        c.drawText(hrText, SIZE / 2f, 292f, text)
+        text.typeface = label; text.textSize = 30f; text.letterSpacing = 0.2f
+        text.color = t.textTertiary.toArgb()
+        c.drawText("BPM", SIZE / 2f, 350f, text)
+        text.letterSpacing = 0f
 
-        // Stress
-        val stressColor = when {
-            stress == null -> t.textTertiary.toArgb()
+        // Stress: a block in the level's colour, readable as a colour before it is read as a number.
+        val band = when {
+            stress == null -> t.surfaceInset.toArgb()
             stress >= DaytimeStress.highBandFloor -> t.statusCritical.toArgb()
             stress >= 1.0 -> t.stressColor.toArgb()
             else -> t.accent.toArgb()
         }
-        text.typeface = display; text.textSize = 78f; text.textAlign = Paint.Align.RIGHT
-        text.color = stressColor
-        c.drawText(stress?.let { String.format(Locale.US, "%.1f", it) } ?: "–", 560f, 346f, text)
-        caption(
-            if (stress != null) "STRESS · " + CarDashboardService.band(stress).uppercase(Locale.US) else "STRESS",
-            560f, 392f, Paint.Align.RIGHT,
-        )
-
-        // Last half hour
-        caption("LAST 30 MIN", 40f, 452f, Paint.Align.LEFT)
-        if (spark.size >= 2) {
-            val lo = spark.min()
-            val hi = spark.max()
-            val span = (hi - lo).coerceAtLeast(8.0)
-            val path = Path()
-            spark.forEachIndexed { i, v ->
-                val x = 40f + 520f * i / (spark.size - 1)
-                val y = 562f - 84f * ((v - lo) / span).toFloat()
-                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-            }
-            stroke.strokeWidth = 5f
-            stroke.strokeJoin = Paint.Join.ROUND
-            stroke.color = t.accent.toArgb()
-            c.drawPath(path, stroke)
+        val ink = if (stress == null) t.textTertiary.toArgb() else t.surfaceBase.toArgb()
+        fill.color = band
+        c.drawRect(0f, 390f, SIZE.toFloat(), SIZE.toFloat(), fill)
+        text.typeface = display; text.textSize = 160f; text.textAlign = Paint.Align.LEFT; text.color = ink
+        c.drawText(stress?.let { String.format(Locale.US, "%.1f", it) } ?: "–", 40f, 548f, text)
+        text.typeface = label; text.textAlign = Paint.Align.RIGHT
+        text.textSize = 32f; text.letterSpacing = 0.16f
+        c.drawText("STRESS", 560f, 488f, text)
+        text.letterSpacing = 0f
+        if (stress != null) {
+            text.textSize = 56f
+            c.drawText(CarDashboardService.band(stress).uppercase(Locale.US), 560f, 548f, text)
         }
         return bitmap
     }

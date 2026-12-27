@@ -62,6 +62,8 @@ class NoopApplication : Application() {
         // Call tracking: a passive watcher of the phone's audio mode. It reads the BLE client's
         // state only once the app has created it, so starting it here costs nothing at launch.
         com.noop.calls.CallMonitor.start(this)
+        // Places: no-op until location has been granted.
+        com.noop.places.PlaceTracker.start(this)
     }
 
     /** Process-wide Room-backed store. One instance shared by the UI and the background service. */

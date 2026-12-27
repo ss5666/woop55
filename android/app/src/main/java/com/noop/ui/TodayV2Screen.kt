@@ -103,14 +103,28 @@ internal fun TodayV2Screen(
         }
     }
     if (showAdd) {
-        ManualWorkoutDialog(
-            editing = null,
-            onDismiss = { showAdd = false },
-            onSave = { row, replacing ->
-                viewModel.saveManualWorkout(row, replacing)
-                showAdd = false
-            },
-        )
+        Dialog(
+            onDismissRequest = { showAdd = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            AddActivityScreen(
+                vm = viewModel,
+                onClose = { showAdd = false },
+                onSave = { row, replacing ->
+                    viewModel.saveManualWorkout(row, replacing)
+                    showAdd = false
+                },
+            )
+        }
+    }
+
+    // Whether Android may stop the app in the background (re-read every few seconds: the grant is
+    // made in a system dialog this screen never hears back from).
+    val keptAlive by produceState(initialValue = true) {
+        while (true) {
+            value = com.noop.ble.BackgroundHealth.isBatteryExempt(context)
+            delay(4_000L)
+        }
     }
 
     // Stress in three-minute steps; the card and the chart it opens read this one series.
@@ -206,8 +220,42 @@ internal fun TodayV2Screen(
                     style = NoopType.subhead,
                     color = Palette.textSecondary,
                 )
+                // How fresh the strap's data is: the time of the newest heart rate on the phone.
+                val newest = hr.lastOrNull()?.bucket
+                if (newest != null) {
+                    val behindMin = (System.currentTimeMillis() / 1000L - newest) / 60L
+                    Text(
+                        "Synced " + SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(newest * 1000L)),
+                        style = NoopType.caption,
+                        color = if (behindMin > 20) Palette.statusWarning else Palette.textTertiary,
+                    )
+                }
             }
             StrapPill(connected = live.connected, batteryPct = live.batteryPct, onClick = onOpenDevices)
+        }
+
+        if (!keptAlive) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(Metrics.cardRadius))
+                    .background(Palette.surfaceRaised)
+                    .clickable {
+                        try {
+                            context.startActivity(com.noop.ble.BackgroundHealth.batteryExemptionIntent(context))
+                        } catch (_: Throwable) {
+                            try {
+                                context.startActivity(com.noop.ble.BackgroundHealth.appBatterySettingsIntent(context))
+                            } catch (_: Throwable) {
+                            }
+                        }
+                    }
+                    .padding(horizontal = Metrics.cardPadding, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Keep syncing in the background", style = NoopType.subhead, color = Palette.textPrimary, modifier = Modifier.weight(1f))
+                Text("Allow", style = NoopType.headline, color = Palette.accent)
+            }
         }
 
         // Scores

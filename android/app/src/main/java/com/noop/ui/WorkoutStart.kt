@@ -91,65 +91,28 @@ fun StartWorkoutSheet(vm: AppViewModel, onDismiss: () -> Unit) {
         return
     }
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        title = { Text(uiString(R.string.l10n_workout_start_start_a_workout_32caf94d)) },
-        text = {
-            Column {
-                OutlinedTextField(
-                    value = query, onValueChange = { query = it },
-                    label = { Text(uiString(R.string.l10n_workout_start_search_sport_004b7928)) }, singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Column(
-                    modifier = Modifier.heightIn(max = 240.dp)
-                        .simpleVerticalScrollbar(sportScroll)
-                        .verticalScroll(sportScroll),
-                ) {
-                    if (recents.isNotEmpty()) {
-                        Overline("Recent", modifier = Modifier.padding(top = 6.dp))
-                        recents.forEach { sp ->
-                            StartSportRow(sp, isSelected = sp == selected) {
-                                selected = sp; gpsOn = sp.isDistanceSport
-                            }
-                        }
-                        Overline("All activities", modifier = Modifier.padding(top = 6.dp))
-                    }
-                    filtered.forEach { sp ->
-                        StartSportRow(sp, isSelected = sp == selected) {
-                            selected = sp; gpsOn = sp.isDistanceSport
-                        }
-                    }
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                ) {
-                    Text(uiString(R.string.l10n_workout_start_track_gps_route_133861c5), style = NoopType.body, color = Palette.textPrimary)
-                    Spacer(Modifier.weight(1f))
-                    Switch(checked = gpsOn, onCheckedChange = { gpsOn = it })
-                }
-            }
-        },
-        confirmButton = {
-            Button(onClick = {
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        StartActivityScreen(
+            selected = selected,
+            onSelect = { selected = it },
+            onStart = {
                 // #297: a confirmed start is a real selection — fold it into the recents (recorded even
                 // if the GPS permission is then denied; the workout still starts route-less, #101).
                 RecentSportsPrefs.record(context, selected.name)
-                if (gpsOn) {
+                // No switch: a distance sport records its route when location is available.
+                if (selected.isDistanceSport) {
                     startWithGps() // requests location, then starts + opens live workout in the callback (#101)
                 } else {
                     vm.startWorkout(selected, gpsEnabled = false)
                     showLiveWorkout = true
                 }
-            }) {
-                Text(uiString(R.string.l10n_workout_start_start_selected_name_10603889, selected.name))
-            }
-        },
-        dismissButton = {
-            OutlinedButton(onClick = onDismiss) { Text(uiString(R.string.l10n_workout_start_cancel_77dfd213)) }
-        },
-    )
+            },
+            onClose = onDismiss,
+        )
+    }
 }
 
 /** One tappable sport row — shared by the #297 Recent block and the full catalogue list. */

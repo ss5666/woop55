@@ -32,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CompareArrows
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.Air
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bedtime
@@ -161,6 +162,8 @@ internal enum class Destination(
     Calls("calls", R.string.nav_calls, Icons.Filled.Call),
     // Sport-science measures (drift, recovery fade, kinetics, critical speed, Hyrox planner).
     Lab("lab", R.string.nav_lab, Icons.Filled.Speed),
+    // Where the day was spent, with heart rate and stress per area. Android-only for now.
+    Places("places", R.string.nav_places, Icons.Filled.Place),
 
     // Group: Activity
     Workouts("workouts", R.string.nav_workouts, Icons.Filled.FitnessCenter),
@@ -251,7 +254,7 @@ internal val drawerGroups: List<DrawerGroup> = listOf(
         // promoted to a top-level tab — no longer listed under More." Leaving it would have put the
         // same destination in two places at once, which is the duplication the note above says this
         // list exists to avoid. (#2218)
-        Destination.InsightsHub, Destination.Intelligence,
+        Destination.Coach, Destination.InsightsHub, Destination.Intelligence,
         Destination.Insights, Destination.Explore, Destination.Compare,
     ), defaultExpanded = true),
     DrawerGroup("Body", R.string.more_group_body, listOf(
@@ -773,6 +776,7 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
                 composable(Destination.Explore.route) { TrendsExploreScreen(viewModel) }
                 composable(Destination.Automations.route) { AutomationsScreen(viewModel) }
                 composable(Destination.Calls.route) { CallsScreen() }
+                composable(Destination.Places.route) { PlacesScreen(viewModel) }
                 composable(Destination.Lab.route) { LabScreen(viewModel) }
                 composable(Destination.SmartAlarm.route) { SmartAlarmScreen(viewModel) }
                 composable(Destination.Workouts.route) { WorkoutsScreen(viewModel) }
@@ -1184,7 +1188,8 @@ internal val barTrailingTabs = listOf(
     // the More list while the comment above claimed the two bars matched. AutoAwesome is the sparkles
     // glyph iOS uses, and the same one the More row already shows, so the entry a wearer has learned
     // keeps its face when it moves up.
-    BarTab(Destination.Coach, Icons.Filled.AutoAwesome, R.string.nav_coach),
+    // This fork: Places takes the slot; Coach sits at the top of the More list instead.
+    BarTab(Destination.Places, Icons.Filled.Place, R.string.nav_places),
 )
 
 /**

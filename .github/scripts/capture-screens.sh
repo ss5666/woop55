@@ -5,7 +5,7 @@ set -u
 APK=$(ls android/app/build/outputs/apk/demo/debug/*.apk | head -1)
 PKG=com.noop.whoop.demo.debug
 ACT=com.noop.ui.MainActivity
-ROUTES="${SHOT_ROUTES:-today workout_live workout_rest workout_summary trends sleep stress workouts health calls lab more settings today_classic}"
+ROUTES="${SHOT_ROUTES:-today places workout_live workout_rest workout_summary trends sleep stress workouts health calls lab more settings today_classic}"
 
 adb install -g "$APK"
 # Match the phone: dark theme.

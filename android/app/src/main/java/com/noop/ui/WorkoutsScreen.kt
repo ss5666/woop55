@@ -372,16 +372,26 @@ fun WorkoutsScreen(vm: AppViewModel) {
     }
 
     dialog?.let { target ->
-        ManualWorkoutDialog(
-            editing = target.editing,
-            isCopy = target.isCopy,
-            onDismiss = { dialog = null },
-            onSave = { row, replacing ->
-                vm.saveManualWorkout(row, replacing)
-                pendingNoteSport = WorkoutEditing.displaySport(row.sport)
-                dialog = null
-            },
-        )
+        val save: (WorkoutRow, WorkoutRow?) -> Unit = { row, replacing ->
+            vm.saveManualWorkout(row, replacing)
+            pendingNoteSport = WorkoutEditing.displaySport(row.sport)
+            dialog = null
+        }
+        if (target.editing == null) {
+            androidx.compose.ui.window.Dialog(
+                onDismissRequest = { dialog = null },
+                properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+            ) {
+                AddActivityScreen(vm = vm, onClose = { dialog = null }, onSave = save)
+            }
+        } else {
+            ManualWorkoutDialog(
+                editing = target.editing,
+                isCopy = target.isCopy,
+                onDismiss = { dialog = null },
+                onSave = save,
+            )
+        }
     }
 }
 

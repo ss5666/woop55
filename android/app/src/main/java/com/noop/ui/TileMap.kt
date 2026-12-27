@@ -148,6 +148,9 @@ internal fun TileMap(
     fitKey: Any?,
     modifier: Modifier = Modifier,
     fallback: Pair<Double, Double> = 28.6139 to 77.2090,
+    /** Parts of the view covered by other things (a header, a sheet); markers are framed clear of them. */
+    padTop: androidx.compose.ui.unit.Dp = 0.dp,
+    padBottom: androidx.compose.ui.unit.Dp = 0.dp,
 ) {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
@@ -164,8 +167,11 @@ internal fun TileMap(
     val currentOnTap by rememberUpdatedState(onTap)
 
     // Frame the markers.
-    LaunchedEffect(fitKey, viewSize) {
+    LaunchedEffect(fitKey, viewSize, padTop, padBottom) {
         if (viewSize.width == 0 || viewSize.height == 0) return@LaunchedEffect
+        val top = with(density) { padTop.toPx() }
+        val bottom = with(density) { padBottom.toPx() }
+        val usable = (viewSize.height - top - bottom).coerceAtLeast(120f)
         val ms = currentMarkers
         if (ms.isEmpty()) {
             cx = Mercator.x(fallback.second); cy = Mercator.y(fallback.first); zoom = 11f
@@ -174,12 +180,14 @@ internal fun TileMap(
         val xs = ms.map { Mercator.x(it.lon) }
         val ys = ms.map { Mercator.y(it.lat) }
         cx = (xs.min() + xs.max()) / 2.0
-        cy = (ys.min() + ys.max()) / 2.0
         val spanX = (xs.max() - xs.min()).coerceAtLeast(1e-6)
         val spanY = (ys.max() - ys.min()).coerceAtLeast(1e-6)
         val zx = log2(0.60 * viewSize.width / (tilePx * spanX))
-        val zy = log2(0.55 * viewSize.height / (tilePx * spanY))
+        val zy = log2(0.55 * usable / (tilePx * spanY))
         zoom = minOf(zx, zy).toFloat().coerceIn(3f, 14f)
+        // Centre the markers in the uncovered part of the view, not the whole of it.
+        val world = tilePx * 2.0.pow(zoom.toDouble())
+        cy = (ys.min() + ys.max()) / 2.0 - (top - bottom) / (2.0 * world)
     }
 
     val labelPaint = remember(density) {
@@ -301,7 +309,7 @@ internal fun TileMap(
             "© OpenStreetMap",
             style = NoopType.caption,
             color = Palette.textTertiary,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = padBottom).padding(horizontal = 10.dp, vertical = 6.dp),
         )
     }
 }

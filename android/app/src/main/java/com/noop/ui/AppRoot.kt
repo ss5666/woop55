@@ -595,7 +595,26 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
     // Demo flavour only: open the screen an automated screenshot run asked for.
     LaunchedEffect(ScreenshotHook.route) {
         val wanted = ScreenshotHook.route
-        if (wanted != null && wanted != Destination.Today.route && !wanted.startsWith("workout_")) nav.navigate(wanted)
+        when {
+            wanted == null || wanted == Destination.Today.route -> Unit
+            wanted.startsWith("workout_") || wanted.startsWith("sheet_") -> Unit
+            wanted == "place_open" -> nav.navigate(Destination.Places.route)
+            else -> nav.navigate(wanted)
+        }
+    }
+    // Demo flavour only: the Start and Add activity screens.
+    ScreenshotHook.route?.takeIf { it.startsWith("sheet_") }?.let { wanted ->
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = {},
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            if (wanted == "sheet_start") {
+                var picked by remember { mutableStateOf(com.noop.analytics.WorkoutSport.default) }
+                StartActivityScreen(selected = picked, onSelect = { picked = it }, onStart = {}, onClose = {})
+            } else {
+                AddActivityScreen(vm = viewModel, onClose = {}, onSave = { _, _ -> })
+            }
+        }
     }
     // Demo flavour only: the workout screens, drawn from a made-up session in the same full-screen
     // dialog the real ones use.

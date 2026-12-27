@@ -281,7 +281,7 @@ internal fun PlacesScreen(viewModel: AppViewModel) {
         }
     }
 
-    var openId by rememberSaveable { mutableStateOf<Int?>(null) }
+    var openId by rememberSaveable { mutableStateOf<Int?>(if (ScreenshotHook.route == "place_open") 1 else null) }
     val open = model?.places?.firstOrNull { it.id == openId }
     if (open != null) {
         Dialog(onDismissRequest = { openId = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -328,6 +328,7 @@ internal fun PlacesScreen(viewModel: AppViewModel) {
             TileMap(
                 markers = markers, selectedId = openId, onTap = { openId = it },
                 fitKey = places.map { it.id } to days, modifier = Modifier.fillMaxSize(), fallback = fallback,
+                padTop = 170.dp, padBottom = if (wide) 0.dp else 48.dp,
             )
             Box(
                 Modifier.fillMaxWidth().height(170.dp)
@@ -382,8 +383,8 @@ internal fun PlacesScreen(viewModel: AppViewModel) {
 
     if (wide) {
         Row(Modifier.fillMaxSize().background(Palette.surfaceBase)) {
-            map(Modifier.weight(1.3f).fillMaxHeight())
-            list(Modifier.weight(1f).fillMaxHeight().statusBarsPadding().background(Palette.surfaceBase))
+            map(Modifier.weight(1f).fillMaxHeight())
+            list(Modifier.weight(1.1f).fillMaxHeight().statusBarsPadding().background(Palette.surfaceBase))
         }
     } else {
         Box(Modifier.fillMaxSize().background(Palette.surfaceBase)) {

@@ -222,7 +222,7 @@ fun StressScreen(vm: AppViewModel, onBreathe: () -> Unit = {}) {
  * not use them, and one of them is a Lomb-Scargle periodogram over the whole day of beats. Carrying the
  * beats out lets the caller compute them afterwards without reading a second time.
  */
-private data class DaytimeCore(
+internal data class DaytimeCore(
     val daytime: DaytimeStress.Result,
     val rr: List<RrInterval>,
     val usesPersonalBaseline: Boolean,
@@ -245,7 +245,7 @@ private data class DaytimeCore(
  * whole beat series with a sine and a cosine per beat. The caller computes them from the `rr` carried
  * out here, so they cost no second read and hold up nothing.
  */
-private suspend fun loadDaytimeCore(
+internal suspend fun loadDaytimeCore(
     vm: AppViewModel,
     personalBaseline: Boolean,
 ): DaytimeCore = withContext(Dispatchers.Default) {

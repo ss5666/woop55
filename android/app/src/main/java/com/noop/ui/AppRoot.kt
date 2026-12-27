@@ -682,6 +682,7 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
                         onOpenWorkouts = { nav.navigateTopLevel(Destination.Workouts.route) },
                         onOpenDevices = { nav.navigateTopLevel(Destination.Devices.route) },
                         onOpenClassic = { nav.navigate(Destination.TodayClassic.route) },
+                        onOpenHealth = { nav.navigate(Destination.Health.route) },
                     )
                 }
                 composable(Destination.TodayClassic.route) {

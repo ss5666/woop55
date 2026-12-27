@@ -141,7 +141,7 @@ private fun SportTile(sport: Sport, selected: Boolean, onPick: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height(96.dp)
+            .height(108.dp)
             .clip(RoundedCornerShape(22.dp))
             .background(if (selected) Palette.accent else Palette.surfaceRaised)
             .clickable(onClick = onPick)
@@ -150,8 +150,8 @@ private fun SportTile(sport: Sport, selected: Boolean, onPick: () -> Unit) {
     ) {
         Icon(sportIcon(sport.name), contentDescription = null, tint = fg, modifier = Modifier.size(26.dp))
         Text(
-            sport.name, style = NoopType.headline, color = fg,
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            sport.name, style = NoopType.subhead, fontWeight = FontWeight.SemiBold, color = fg,
+            maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
     }
 }

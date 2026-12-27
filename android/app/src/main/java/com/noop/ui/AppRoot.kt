@@ -609,7 +609,7 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
         ) {
             if (wanted == "sheet_start") {
-                var picked by remember { mutableStateOf(com.noop.analytics.WorkoutSport.default) }
+                var picked by remember { mutableStateOf(com.noop.analytics.WorkoutSport.all.first()) }
                 StartActivityScreen(selected = picked, onSelect = { picked = it }, onStart = {}, onClose = {})
             } else {
                 AddActivityScreen(vm = viewModel, onClose = {}, onSave = { _, _ -> })

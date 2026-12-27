@@ -522,7 +522,12 @@ private fun PlaceDetailScreen(
             }
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                DetailTile("TIME", placeDuration(place.totalS), Palette.textPrimary, null)
+                // Ten hours and up as a decimal, so the figure fits its tile.
+                DetailTile(
+                    "TIME",
+                    if (place.totalS >= 36_000L) String.format(Locale.US, "%.1f h", place.totalS / 3600.0) else placeDuration(place.totalS),
+                    Palette.textPrimary, null,
+                )
                 DetailTile(
                     "AVG HR", place.avgHr?.roundToInt()?.toString() ?: "–", Palette.textPrimary,
                     delta(place.avgHr, model.usualHr) { String.format(Locale.US, "%+d vs usual", it.roundToInt()) },

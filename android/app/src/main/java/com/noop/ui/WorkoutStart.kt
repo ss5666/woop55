@@ -58,7 +58,14 @@ import kotlinx.coroutines.delay
 fun StartWorkoutSheet(vm: AppViewModel, onDismiss: () -> Unit) {
     val context = LocalContext.current
     var query by remember { mutableStateOf("") }
-    var selected by remember { mutableStateOf<Sport>(WorkoutSport.default) }
+    // Open on the sport used last, so the usual case is one tap; otherwise the first in the list.
+    var selected by remember {
+        mutableStateOf<Sport>(
+            RecentSportsPrefs.recent(context)
+                .firstNotNullOfOrNull { n -> WorkoutSport.all.firstOrNull { it.name.equals(n, ignoreCase = true) } }
+                ?: WorkoutSport.all.firstOrNull() ?: WorkoutSport.default,
+        )
+    }
     var gpsOn by remember(selected) { mutableStateOf(selected.isDistanceSport) }
     val filtered = WorkoutSport.all.filter { it.name.contains(query, ignoreCase = true) }
     // #297: the user's last selections, one tap away above the full catalogue. Only catalogue-resolvable

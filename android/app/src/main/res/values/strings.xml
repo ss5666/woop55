@@ -47,6 +47,7 @@
     <string name="nav_automations">Automations</string>
     <string name="nav_calls">Calls</string>
     <string name="nav_places">Places</string>
+    <string name="nav_illness">Illness</string>
     <string name="nav_lab">Lab</string>
     <string name="nav_alarms">Alarms</string>
     <string name="nav_devices">Devices</string>

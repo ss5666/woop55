@@ -40,6 +40,7 @@
     <string name="nav_automations">Automationen</string>
     <string name="nav_calls">Anrufe</string>
     <string name="nav_places">Orte</string>
+    <string name="nav_illness">Krankheit</string>
     <string name="nav_lab">Labor</string>
     <string name="nav_alarms">Wecker</string>
     <string name="nav_devices">Geräte</string>

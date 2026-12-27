@@ -78,6 +78,7 @@ internal fun TodayV2Screen(
     onOpenDevices: () -> Unit,
     onOpenClassic: () -> Unit,
     onOpenHealth: () -> Unit = {},
+    onOpenIllness: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val today by viewModel.today.collectAsStateWithLifecycle()
@@ -196,9 +197,18 @@ internal fun TodayV2Screen(
     // Efficiency is stored as a fraction by the strap path and as a percentage by imports.
     val efficiencyPct = today?.efficiency?.let { if (it <= 1.0) it * 100.0 else it }
     val sleepPct = sleepScore ?: efficiencyPct
-    val health = remember(today, recentDays) {
+    // Nights spent ill (and the three after) are not "usual", so they are left out of the range.
+    val illness = rememberIllnessState(viewModel)
+    val sickEpisodes = illness?.episodes?.map { it.episode }.orEmpty()
+    val health = remember(today, recentDays, sickEpisodes) {
         val t = today
-        val past = recentDays.filter { t != null && it.day < t.day }.takeLast(30)
+        val past = recentDays
+            .filter { t != null && it.day < t.day }
+            .filter { d ->
+                val day = try { java.time.LocalDate.parse(d.day).toEpochDay() } catch (_: Throwable) { null }
+                day == null || !com.noop.analytics.lab.IllnessPattern.isSickDay(day, sickEpisodes)
+            }
+            .takeLast(30)
         HealthRange.Result(
             listOfNotNull(
                 HealthRange.check("rhr", t?.restingHr?.toDouble(), past.map { it.restingHr?.toDouble() }, 3.0),
@@ -257,6 +267,9 @@ internal fun TodayV2Screen(
                 Text("Allow", style = NoopType.headline, color = Palette.accent)
             }
         }
+
+        // Unwell now, or an early sign that it may be coming.
+        IllnessTodayBlock(viewModel, onOpenIllness)
 
         // Scores
         NoopCard(padding = 20.dp) {
@@ -408,6 +421,7 @@ internal fun TodayV2Screen(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Metrics.gap)) {
             ShortcutTile("Calls", Palette.accent, onOpenCalls)
             ShortcutTile("Lab", Palette.effortColor, onOpenLab)
+            ShortcutTile("Illness", Palette.statusWarning, onOpenIllness)
         }
 
         // Key numbers

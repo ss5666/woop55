@@ -34,6 +34,7 @@ import androidx.compose.material.icons.automirrored.filled.CompareArrows
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.Air
 import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Thermostat
 import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bedtime
@@ -165,6 +166,8 @@ internal enum class Destination(
     Lab("lab", R.string.nav_lab, Icons.Filled.Speed),
     // Where the day was spent, with heart rate and stress per area. Android-only for now.
     Places("places", R.string.nav_places, Icons.Filled.Place),
+    // Log when unwell; shows the run-up to past illnesses. Android-only for now.
+    Illness("illness", R.string.nav_illness, Icons.Filled.Thermostat),
 
     // Group: Activity
     Workouts("workouts", R.string.nav_workouts, Icons.Filled.FitnessCenter),
@@ -261,7 +264,7 @@ internal val drawerGroups: List<DrawerGroup> = listOf(
     DrawerGroup("Body", R.string.more_group_body, listOf(
         Destination.Live, Destination.Workouts, Destination.Health, Destination.VitalSigns,
         Destination.LabBook, Destination.Stress, Destination.Breathe, Destination.Intervals,
-        Destination.Rhythm, Destination.Calls, Destination.Lab, Destination.TodayClassic,
+        Destination.Rhythm, Destination.Calls, Destination.Lab, Destination.Illness, Destination.TodayClassic,
     ), defaultExpanded = true),
     DrawerGroup("Data", R.string.more_group_data, listOf(
         Destination.FusedRecord, Destination.AppleHealth, Destination.DataSources,
@@ -598,7 +601,7 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
         val wanted = ScreenshotHook.route
         when {
             wanted == null || wanted == Destination.Today.route -> Unit
-            wanted.startsWith("workout_") || wanted.startsWith("sheet_") || wanted == "car_art" -> Unit
+            wanted.startsWith("workout_") || wanted.startsWith("sheet_") || wanted == "car_art" || wanted == "today_sign" -> Unit
             wanted == "place_open" -> nav.navigate(Destination.Places.route)
             else -> nav.navigate(wanted)
         }
@@ -629,6 +632,8 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
             if (wanted == "sheet_start") {
                 var picked by remember { mutableStateOf(com.noop.analytics.WorkoutSport.all.first()) }
                 StartActivityScreen(selected = picked, onSelect = { picked = it }, onStart = {}, onClose = {})
+            } else if (wanted == "sheet_sick") {
+                rememberIllnessState(viewModel)?.let { SickLogSheet(state = it, editing = null, past = false, onClose = {}) }
             } else {
                 AddActivityScreen(vm = viewModel, onClose = {}, onSave = { _, _ -> })
             }
@@ -723,6 +728,7 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
                         onOpenDevices = { nav.navigateTopLevel(Destination.Devices.route) },
                         onOpenClassic = { nav.navigate(Destination.TodayClassic.route) },
                         onOpenHealth = { nav.navigate(Destination.Health.route) },
+                        onOpenIllness = { nav.navigate(Destination.Illness.route) },
                     )
                 }
                 composable(Destination.TodayClassic.route) {
@@ -745,6 +751,7 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
                         // matching iOS. Stress + the vitals are pushes; Sleep is a top-level tab switch.
                         onOpenStress = { nav.navigate(Destination.Stress.route) },
                         onOpenHealth = { nav.navigate(Destination.Health.route) },
+                        onOpenIllness = { nav.navigate(Destination.Illness.route) },
                         // Every metric/vital card opens its OWN focused detail trend (vital_detail/<key>),
                         // not the shared Health hub (2026-07-03). Mirrors the iOS liquidCard metricDetail.
                         onOpenMetric = { key -> nav.navigate("vital_detail/$key") },
@@ -814,6 +821,7 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
                 composable(Destination.Automations.route) { AutomationsScreen(viewModel) }
                 composable(Destination.Calls.route) { CallsScreen() }
                 composable(Destination.Places.route) { PlacesScreen(viewModel) }
+                composable(Destination.Illness.route) { IllnessScreen(viewModel) }
                 composable(Destination.Lab.route) { LabScreen(viewModel) }
                 composable(Destination.SmartAlarm.route) { SmartAlarmScreen(viewModel) }
                 composable(Destination.Workouts.route) { WorkoutsScreen(viewModel) }

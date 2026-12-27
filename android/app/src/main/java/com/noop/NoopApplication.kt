@@ -64,6 +64,8 @@ class NoopApplication : Application() {
         com.noop.calls.CallMonitor.start(this)
         // Places: no-op until location has been granted.
         com.noop.places.PlaceTracker.start(this)
+        // Illness: a daily look for the run-up to a logged illness. Idle until one is logged.
+        com.noop.illness.IllnessMonitor.start(this)
     }
 
     /** Process-wide Room-backed store. One instance shared by the UI and the background service. */

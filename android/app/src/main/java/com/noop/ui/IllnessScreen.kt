@@ -135,7 +135,7 @@ private fun dayText(epochDay: Long, pattern: String = "d MMM yyyy"): String =
 private fun leadText(lead: Int?, hasUsual: Boolean): String = when {
     !hasUsual -> "–"
     lead == null -> "None"
-    lead == 0 -> "On the day"
+    lead == 0 -> "Same day"
     lead == 1 -> "1 day"
     else -> "$lead days"
 }
@@ -220,7 +220,7 @@ private fun ReadingChip(text: String) {
         maxLines = 1, softWrap = false,
         modifier = Modifier
             .clip(RoundedCornerShape(Metrics.cornerPill))
-            .background(Palette.surfaceRaised)
+            .background(Palette.surfaceInset)
             .padding(horizontal = 12.dp, vertical = 8.dp),
     )
 }
@@ -746,7 +746,7 @@ private fun RowScope.SummaryTile(label: String, value: String, note: String) {
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(label, style = NoopType.overline, color = Palette.textTertiary, maxLines = 1, softWrap = false)
-        Text(value, style = NoopType.number(22f, FontWeight.Bold), color = Palette.textPrimary, maxLines = 1, softWrap = false)
+        Text(value, style = NoopType.number(20f, FontWeight.Bold), color = Palette.textPrimary, maxLines = 1, softWrap = false)
         if (note.isNotEmpty()) Text(note, style = NoopType.caption, color = Palette.textTertiary, maxLines = 1)
     }
 }

@@ -211,6 +211,17 @@ fun LiveWorkoutScreen(vm: AppViewModel, onClose: () -> Unit) {
                             efforts = tracker.finish(bpm, endMs), endBpm = bpm,
                         )
                     }
+                    // endWorkout() drops a session with no heart rate and no route, or under a minute.
+                    // Say so, instead of the screen just closing on a workout that then is not in the list.
+                    val noData = w.samples.size < 2 && w.track.size < 2
+                    val tooShort = (endMs - w.startMs) / 1000L < WorkoutEditing.MIN_MANUAL_SPAN_SECONDS
+                    if (noData || tooShort) {
+                        android.widget.Toast.makeText(
+                            context,
+                            if (noData) "Not saved: no heart rate was recorded" else "Not saved: under 1 minute",
+                            android.widget.Toast.LENGTH_LONG,
+                        ).show()
+                    }
                     vm.endWorkout()
                     if (!kept) onClose()
                 }) {

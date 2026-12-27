@@ -113,18 +113,30 @@ internal fun TodayV2Screen(
         )
     }
 
-    // Latest stress reading, from the same calculation the Stress screen draws. Every five minutes.
-    val stressNow by produceState<DaytimeStress.HourPoint?>(initialValue = null) {
+    // Stress in three-minute steps; the card and the chart it opens read this one series.
+    val stressDay by produceState(initialValue = StressDay.EMPTY) {
         while (true) {
             value = try {
-                loadDaytimeCore(viewModel, NoopPrefs.stressPersonalBaseline(context))
-                    .daytime.timeline.lastOrNull { it.level != null }
+                loadStressDay(viewModel)
             } catch (c: kotlinx.coroutines.CancellationException) {
                 throw c
             } catch (_: Throwable) {
-                null
+                StressDay.EMPTY
             }
-            delay(300_000L)
+            delay(180_000L)
+        }
+    }
+    var showStress by rememberSaveable { mutableStateOf(false) }
+    if (showStress) {
+        Dialog(
+            onDismissRequest = { showStress = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            StressChartScreen(
+                day = stressDay,
+                onOpenHourly = { showStress = false; onOpenStress() },
+                onClose = { showStress = false },
+            )
         }
     }
 
@@ -253,21 +265,19 @@ internal fun TodayV2Screen(
                 note = if (health.total > 0) "in range" else "",
                 onClick = onOpenHealth,
             )
-            val level = stressNow?.level
+            val shown = stressDay.latestScored
+            val level = shown?.level
+            val movingNow = stressDay.latest?.let { it.level == null && it.moving } == true
             MonitorCard(
                 title = "STRESS",
                 value = level?.let { String.format(Locale.US, "%.1f", it) } ?: "–",
-                valueColor = if (level != null) Palette.stressColor else Palette.textTertiary,
-                note = stressNow?.takeIf { level != null }?.let { p ->
-                    val band = when {
-                        level == null -> ""
-                        level >= DaytimeStress.highBandFloor -> "High"
-                        level >= 1.0 -> "Medium"
-                        else -> "Low"
-                    }
-                    "$band · " + SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(p.startTs * 1000L))
-                } ?: "",
-                onClick = onOpenStress,
+                valueColor = if (level != null) stressBandColor(level) else Palette.textTertiary,
+                note = when {
+                    level == null || shown == null -> ""
+                    movingNow -> "${stressBand(level)} · ${stressClock(shown.ts)} · moving"
+                    else -> "${stressBand(level)} · ${stressClock(shown.ts)}"
+                },
+                onClick = { showStress = true },
             )
         }
 

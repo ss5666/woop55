@@ -61,14 +61,19 @@ internal object StressHistory {
     private val cache = HashMap<String, List<ShortStress.Point>>()
 
     /** Heart rate the levels are measured against: the 30-day baseline, else today's floor. */
-    suspend fun reference(vm: AppViewModel): Pair<Double, Boolean>? = withContext(Dispatchers.Default) {
+    suspend fun reference(vm: AppViewModel): Pair<Double, Boolean>? = reference(vm.repo, vm.activeStrapId)
+
+    suspend fun reference(
+        repo: com.noop.data.WhoopRepository,
+        strapId: String,
+    ): Pair<Double, Boolean>? = withContext(Dispatchers.Default) {
         val now = System.currentTimeMillis() / 1000L
         val zone = ZoneId.systemDefault()
         val window = stressLocalDayWindowContaining(now, zone)
         // Asked for regardless of the Stress screen's toggle: a three-minute reading early in the day
         // has no "calm hours of today" to lean on.
         val mode = try {
-            selectedDaytimeStressMode(vm.repo, vm.activeStrapId, window.day, zone, personalBaseline = true)
+            selectedDaytimeStressMode(repo, strapId, window.day, zone, personalBaseline = true)
         } catch (c: kotlinx.coroutines.CancellationException) {
             throw c
         } catch (_: Throwable) {
@@ -76,27 +81,35 @@ internal object StressHistory {
         }
         val personal = (mode as? DaytimeStress.ScoringMode.BaselineRelative)?.hr?.baseline
         if (personal != null) return@withContext personal to true
-        val hr = vm.repo.hrSamplesUnion(vm.activeStrapId, window.fromEpochSecond, now, limit = 200_000)
+        val hr = repo.hrSamplesUnion(strapId, window.fromEpochSecond, now, limit = 200_000)
         ShortStress.dayFloor(hr.map { it.bpm })?.let { it to false }
     }
 
     /** One local day's points against [refHr]. */
     suspend fun day(vm: AppViewModel, day: java.time.LocalDate, refHr: Double): List<ShortStress.Point> =
+        day(vm.repo, vm.activeStrapId, day, refHr)
+
+    suspend fun day(
+        repo: com.noop.data.WhoopRepository,
+        strapId: String,
+        day: java.time.LocalDate,
+        refHr: Double,
+    ): List<ShortStress.Point> =
         withContext(Dispatchers.Default) {
             val now = System.currentTimeMillis() / 1000L
             val zone = ZoneId.systemDefault()
             val window = stressLocalDayWindow(day, zone)
             val isToday = now <= window.toEpochSecondInclusive
-            val key = "${vm.activeStrapId}|$day|${refHr.toInt()}"
+            val key = "$strapId|$day|${refHr.toInt()}"
             if (!isToday) synchronized(cache) { cache[key] }?.let { return@withContext it }
             val from = window.fromEpochSecond
             val to = minOf(now, window.toEpochSecondInclusive)
             if (to <= from) return@withContext emptyList()
-            val hr = vm.repo.hrSamplesUnion(vm.activeStrapId, from, to, limit = 200_000)
+            val hr = repo.hrSamplesUnion(strapId, from, to, limit = 200_000)
             val points = if (hr.size < ShortStress.MIN_SAMPLES) {
                 emptyList()
             } else {
-                val gravity = vm.repo.gravitySamplesUnion(vm.activeStrapId, from, to, limit = 200_000)
+                val gravity = repo.gravitySamplesUnion(strapId, from, to, limit = 200_000)
                 val motion = WorkoutDetector.activitySeries(gravity)
                     .map { it.ts to (it.intensity > WorkoutDetector.motionThreshold) }
                 ShortStress.series(hr.map { it.ts to it.bpm }, motion, refHr, from, to)

@@ -3665,6 +3665,7 @@ class WhoopBleClient(
      *  stream off under the other; every existing reader keeps reading the single folded flag. */
     @Volatile private var uiWantsRealtime = false
     @Volatile private var callWantsRealtime = false
+    @Volatile private var carWantsRealtime = false
     /** True while the "Continuous HRV capture" preference wants the realtime stream held open even with
      *  no Live screen visible, so the strap banks dense beat-to-beat R-R 24/7 (better overnight
      *  HRV/recovery/sleep). The second input to [wantsRealtime]. Default off; set by
@@ -9578,7 +9579,7 @@ class WhoopBleClient(
      */
     fun startRealtime() {
         uiWantsRealtime = true
-        screenWantsRealtime = uiWantsRealtime || callWantsRealtime
+        screenWantsRealtime = uiWantsRealtime || callWantsRealtime || carWantsRealtime
         reconcileRealtime()
     }
 
@@ -9587,7 +9588,7 @@ class WhoopBleClient(
      *  `BLEManager.stopRealtime`. */
     fun stopRealtime() {
         uiWantsRealtime = false
-        screenWantsRealtime = uiWantsRealtime || callWantsRealtime
+        screenWantsRealtime = uiWantsRealtime || callWantsRealtime || carWantsRealtime
         reconcileRealtime()
     }
 
@@ -9596,7 +9597,14 @@ class WhoopBleClient(
      *  reconciler; released as soon as the call window closes so it costs no battery in between. */
     fun setCallWantsRealtime(want: Boolean) {
         callWantsRealtime = want
-        screenWantsRealtime = uiWantsRealtime || callWantsRealtime
+        screenWantsRealtime = uiWantsRealtime || callWantsRealtime || carWantsRealtime
+        reconcileRealtime()
+    }
+
+    /** The car screen is showing live heart rate (same request the Live screen and calls make). */
+    fun setCarWantsRealtime(want: Boolean) {
+        carWantsRealtime = want
+        screenWantsRealtime = uiWantsRealtime || callWantsRealtime || carWantsRealtime
         reconcileRealtime()
     }
 

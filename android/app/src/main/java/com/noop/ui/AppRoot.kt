@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -597,9 +598,29 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
         val wanted = ScreenshotHook.route
         when {
             wanted == null || wanted == Destination.Today.route -> Unit
-            wanted.startsWith("workout_") || wanted.startsWith("sheet_") -> Unit
+            wanted.startsWith("workout_") || wanted.startsWith("sheet_") || wanted == "car_art" -> Unit
             wanted == "place_open" -> nav.navigate(Destination.Places.route)
             else -> nav.navigate(wanted)
+        }
+    }
+    // Demo flavour only: the picture drawn for the car screen, with made-up numbers.
+    if (ScreenshotHook.route == "car_art") {
+        val context = androidx.compose.ui.platform.LocalContext.current
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = {},
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            val art = remember {
+                com.noop.car.CarArt.render(
+                    context, 72, 1.4, 92.0, 62.0, 38.6, "8.1",
+                    List(30) { 70.0 + 9.0 * kotlin.math.sin(it / 4.0) + it * 0.2 },
+                )
+            }
+            androidx.compose.foundation.Image(
+                bitmap = art.asImageBitmap(),
+                contentDescription = null,
+                modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
+            )
         }
     }
     // Demo flavour only: the Start and Add activity screens.
